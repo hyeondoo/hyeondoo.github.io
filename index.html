@@ -19,6 +19,9 @@
             --accent: #38bdf8;
             --tag-bg: rgba(56, 189, 248, 0.1);
             --tag-text: #7dd3fc;
+            --agent-bg: rgba(168, 85, 247, 0.12);
+            --agent-border: rgba(168, 85, 247, 0.35);
+            --agent-text: #d8b4fe;
         }
 
         * {
@@ -68,8 +71,15 @@
             color: var(--text-muted);
         }
 
-        .gh-link {
-            font-size: 0.875rem;
+        .header-links {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .header-link {
+            font-size: 0.85rem;
             color: var(--text-muted);
             text-decoration: none;
             padding: 6px 12px;
@@ -79,7 +89,7 @@
             white-space: nowrap;
         }
 
-        .gh-link:hover {
+        .header-link:hover {
             color: var(--text);
             border-color: #475569;
         }
@@ -101,9 +111,6 @@
         }
 
         .post-card {
-            display: block;
-            text-decoration: none;
-            color: inherit;
             background: var(--surface);
             border: 1px solid var(--border);
             border-radius: 12px;
@@ -115,6 +122,12 @@
             background: var(--surface-hover);
             border-color: var(--border-hover);
             transform: translateY(-1px);
+        }
+
+        .post-main-link {
+            display: block;
+            text-decoration: none;
+            color: inherit;
         }
 
         .post-top {
@@ -131,6 +144,10 @@
             color: #f8fafc;
         }
 
+        .post-main-link:hover .post-title {
+            color: var(--accent);
+        }
+
         .post-file {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 0.8rem;
@@ -143,11 +160,21 @@
             color: var(--text-muted);
         }
 
+        .card-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(30, 41, 59, 0.7);
+        }
+
         .tags {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
-            margin-top: 14px;
         }
 
         .tag {
@@ -157,6 +184,30 @@
             border-radius: 999px;
             background: var(--tag-bg);
             color: var(--tag-text);
+        }
+
+        .doc-links {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .agent-link {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.75rem;
+            font-weight: 500;
+            text-decoration: none;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: var(--agent-bg);
+            border: 1px solid var(--agent-border);
+            color: var(--agent-text);
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .agent-link:hover {
+            background: rgba(168, 85, 247, 0.22);
+            border-color: #c084fc;
         }
 
         footer {
@@ -187,9 +238,12 @@
                 <h1>hyeondoo</h1>
                 <p class="subtitle">HTML 문서 &amp; 인터랙티브 시뮬레이터 아카이브</p>
             </div>
-            <a class="gh-link" href="https://github.com/hyeondoo/hyeondoo.github.io" target="_blank" rel="noopener noreferrer">
-                GitHub ↗
-            </a>
+            <div class="header-links">
+                <a class="header-link" href="./AGENTS.md">AGENTS.md</a>
+                <a class="header-link" href="https://github.com/hyeondoo/hyeondoo.github.io" target="_blank" rel="noopener noreferrer">
+                    GitHub ↗
+                </a>
+            </div>
         </header>
 
         <section aria-label="문서 목록">
@@ -197,20 +251,29 @@
             <ul class="post-list">
                 <!-- 새 HTML 문서를 추가할 때 아래 <li> 블록을 복사해서 수정하세요 -->
                 <li>
-                    <a class="post-card" href="./2d_ddgi.html">
-                        <div class="post-top">
-                            <span class="post-title">2D DDGI 렌더링 파이프라인 시뮬레이터</span>
-                            <span class="post-file">2d_ddgi.html</span>
+                    <article class="post-card">
+                        <a class="post-main-link" href="./2d_ddgi.html">
+                            <div class="post-top">
+                                <span class="post-title">2D DDGI 렌더링 파이프라인 시뮬레이터</span>
+                                <span class="post-file">2d_ddgi.html</span>
+                            </div>
+                            <p class="post-desc">
+                                Dynamic Diffuse Global Illumination(DDGI)의 프로브 기반 간접광 계산 파이프라인을 2D로 시각화한 인터랙티브 시뮬레이터
+                            </p>
+                        </a>
+                        <div class="card-footer">
+                            <div class="tags">
+                                <span class="tag">Graphics</span>
+                                <span class="tag">DDGI</span>
+                                <span class="tag">Interactive</span>
+                            </div>
+                            <div class="doc-links">
+                                <a class="agent-link" href="./agents/2d_ddgi.md" title="AI 에이전트용 기술 명세서 (Raw Markdown)">
+                                    AGENTS.md
+                                </a>
+                            </div>
                         </div>
-                        <p class="post-desc">
-                            Dynamic Diffuse Global Illumination(DDGI)의 프로브 기반 간접광 계산 파이프라인을 2D로 시각화한 인터랙티브 시뮬레이터
-                        </p>
-                        <div class="tags">
-                            <span class="tag">Graphics</span>
-                            <span class="tag">DDGI</span>
-                            <span class="tag">Interactive</span>
-                        </div>
-                    </a>
+                    </article>
                 </li>
             </ul>
         </section>
