@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>쿼터니언 회전 단계별 시뮬레이터: 오일러 각에서 Slerp까지</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#desc b.k { color: #60a5fa; }
+#wrap-main { padding-bottom: 56%; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 100%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>쿼터니언 회전: 오일러 각의 한계에서 Slerp까지</h1>
+        <p>비행기를 직접 돌리며 회전을 저장하고, 적용하고, 합치고, 잇는 방법을 비교합니다. 빈 곳을 끌면 시점이 돕니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="회전하는 비행기 그림"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel"><h3>조작</h3><div class="ctl" id="ctl">
+            <div class="btns" data-in="2"><button id="b-lock">Y를 90°로</button><button id="b-free">Y를 0°로</button><button id="b-both">X와 Z를 함께 +15°</button></div>
+            <label class="tg" data-in="1"><span>Z → Y → X 순서와 겹쳐 보기</span><input type="checkbox" id="t-ghost" checked></label>
+            <div class="btns" data-in="4"><button id="b-360">θ = 360°</button><button id="b-180">θ = 180°</button><button id="b-60">θ = 60°</button></div>
+            <div class="btns" data-in="5" id="steps"><button data-k="0">점 p</button><button data-k="1">q × p</button><button data-k="2">q × p × q⁻¹</button></div>
+            <div class="btns" data-in="7"><button id="b-play" aria-pressed="false">재생</button><button data-p="0">자세 1</button><button data-p="1">자세 2</button><button data-p="2">270° 돌기</button></div>
+            <label class="tg" data-in="7"><span>짧은 쪽으로 돌기 (부호 맞추기)</span><input type="checkbox" id="t-short" checked></label>
+            <label class="tg" data-in="8"><span>쿼터니언을 매번 정규화</span><input type="checkbox" id="t-norm" checked></label>
+        </div></section>
+        <section class="panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <details class="panel">
+        <summary>오일러 각과 쿼터니언 비교</summary>
+        <div class="tbl"><table>
+            <thead><tr><th></th><th>오일러 각</th><th>쿼터니언</th></tr></thead>
+            <tbody>
+                <tr><td>저장하는 수</td><td>각도 3개와 적용 순서</td><td>w, x, y, z 4개</td></tr>
+                <tr><td>만들 때 sin·cos</td><td>6번</td><td>축과 각으로 만들면 2번</td></tr>
+                <tr><td>짐벌락</td><td>있음 → 2단계</td><td>저장과 합성에는 없음</td></tr>
+                <tr><td>보간</td><td>축이 따로 움직여 길이 휘어짐 → 7단계</td><td>Slerp로 일정한 속도</td></tr>
+                <tr><td>오차 보정</td><td>합성한 3×3 행렬의 축을 다시 직각으로 맞춰야 함</td><td>길이를 1로 나누기 → 8단계</td></tr>
+                <tr><td>사람이 읽기</td><td>쉬움</td><td>어려움. 그래서 편집 화면에는 오일러 각을 씀</td></tr>
+            </tbody></table></div>
+        <p>원문은 "허수 단위의 ij가 +k인지 −k인지가 오른손·왼손 좌표계의 차이"라고 설명합니다. 실제로는 둘을 따로 정합니다. Unity는 왼손 좌표계지만 원문의 곱셈 공식(ij = k)을 그대로 사용합니다.</p>
+        <p>q와 −q는 같은 회전입니다. 그래서 두 회전을 이을 때 내적이 음수면 한쪽 부호를 뒤집어야 짧은 길로 돕니다. 원문에는 없는 내용이라 7단계에 추가했습니다.</p>
+    </details>
+    <p class="src">정리한 글: <a href="https://typingdiary.tistory.com/72" target="_blank" rel="noopener noreferrer">쿼터니언(Quaternion) 회전</a> · <a href="./agents/quaternion_rotation.md">구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), R = Math.PI / 180;
+const C = { x: '#f87171', y: '#4ade80', z: '#60a5fa', q: '#22d3ee', e: '#fb923c', g: '#a78bfa', axis: '#facc15', p: '#f472b6', mute: '#94a3b8' };
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif', clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+// ---- 벡터와 쿼터니언 [w, x, y, z]. 곱셈은 원문의 공식 그대로
+const add = (a, b, s = 1) => a.map((v, i) => v + b[i] * s), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0), len = a => Math.hypot(...a), unit = a => { const l = len(a) || 1; return a.map(v => v / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const mul = (a, b) => [a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3], a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2], a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1], a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]];
+const conj = q => [q[0], -q[1], -q[2], -q[3]], axisQ = (n, deg) => { const s = Math.sin(deg * R / 2), u = unit(n); return [Math.cos(deg * R / 2), u[0] * s, u[1] * s, u[2] * s]; };
+const rot = (q, p) => mul(mul(q, [0, ...p]), conj(q)).slice(1), EX = [1, 0, 0], EY = [0, 1, 0], EZ = [0, 0, 1];
+const euler = (x, y, z, rev) => { const a = axisQ(EX, x), b = axisQ(EY, y), c = axisQ(EZ, z); return rev ? mul(a, mul(b, c)) : mul(c, mul(b, a)); };
+const angle = (a, b) => 2 * Math.acos(clamp(Math.abs(dot(a, b)), 0, 1)) / R;
+function slerp(a, b, t, short) { let d = dot(a, b); if (short && d < 0) { b = b.map(v => -v); d = -d; } if (d > .9995) return unit(add(a.map(v => v * (1 - t)), b, t)); const o = Math.acos(clamp(d, -1, 1)), s = Math.sin(o); if (s < 1e-6) return a; return a.map((v, i) => (v * Math.sin((1 - t) * o) + b[i] * Math.sin(t * o)) / s); }
+
+const S = { stage: 1, yaw: -32, pitch: 22, ex: 60, ey: 50, ez: 30, ghost: true, moved: null, a2: 50, b2: 30, p2: [1, .35], az: 30, el: 55, th: 60, sh: 35, st: 100, k: 2, ca: 90, cb: 90, t: .5, preset: 0, short: true, play: false, n: 1200, norm: true };
+const PRE = [[[0, 0, 0], [150, 70, 160]], [[-40, -30, 20], [120, 80, -140]], [[0, 0, 0], [0, 270, 0]]];
+// 슬라이더 정의: [상태, 이름, 최소, 최대, 간격, 단위, 단계]
+const SL = [['ex', 'X축 회전 (구르기)', -180, 180, 5, '°', '1 2'], ['ey', 'Y축 회전 (좌우)', -180, 180, 5, '°', '1 2'], ['ez', 'Z축 회전 (위아래)', -180, 180, 5, '°', '1 2'], ['a2', '회전 A', -180, 180, 5, '°', '3'], ['b2', '회전 B', -180, 180, 5, '°', '3'], ['th', '회전각 θ', 0, 720, 10, '°', '4'], ['az', '축 방향 (둘레)', 0, 360, 5, '°', '4'], ['el', '축 방향 (높이)', -90, 90, 5, '°', '4'], ['st', '회전각 θ', 0, 360, 5, '°', '5'], ['sh', '점 p의 높이 (축 방향 성분)', -90, 90, 5, '°', '5'], ['ca', 'A: Y축으로 좌우', -180, 180, 15, '°', '6'], ['cb', 'B: Z축으로 위아래', -180, 180, 15, '°', '6'], ['t', '진행 t', 0, 1, .01, '', '7'], ['n', '회전을 누적한 횟수', 0, 3000, 50, '번', '8']];
+const axisOf = () => { const e = S.el * R, a = S.az * R; return [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)]; };
+// ---- 8단계: 소수 둘째 자리까지만 저장하며 작은 회전을 반복
+function drift() {
+    const r3 = v => Math.round(v * 100) / 100, d = axisQ([.3, 1, .2], 7), D = [EX, EY, EZ].map(e => rot(d, e)); let M = [EX, EY, EZ], q = [1, 0, 0, 0];
+    for (let i = 0; i < S.n; i++) { M = M.map(c => [0, 1, 2].map(k => r3(D[0][k] * c[0] + D[1][k] * c[1] + D[2][k] * c[2]))); q = mul(d, q).map(r3); if (S.norm) q = unit(q); } return { M, q };
+}
+
+const INFO = {
+1: { tab: '1. 오일러 각', main: '세 축으로 차례로 돌린 비행기', hint: 'X, Y, Z를 바꾸고 두 비행기를 비교하세요', title: '같은 각도라도 순서가 다르면 다른 자세', desc: '<p>색이 있는 비행기는 <b class="r">X</b> → <b class="t">Y</b> → <b class="k">Z</b> 순서로 돌렸습니다. <b class="m">보라 비행기</b>는 같은 세 각도를 거꾸로 Z → Y → X 순서로 돌린 것입니다.</p><p>각도 둘을 0으로 만들면 두 비행기가 겹칩니다. 둘 이상이 0이 아니면 대개 갈라집니다.</p>', f: 'R = Rz(γ) × Ry(β) × Rx(α)\n오른쪽 행렬부터 적용', leg: [['x', 'X축'], ['y', 'Y축'], ['z', 'Z축'], ['g', '반대 순서로 돌린 비행기']] },
+2: { tab: '2. 짐벌락', main: '각 슬라이더가 실제로 돌리는 축', hint: 'Y를 90°로 만든 뒤 세 번째 버튼을 눌러 보세요', title: '두 축이 겹치면 한 방향을 잃는다', desc: '<p>세 고리는 각 슬라이더가 <b>지금 실제로 돌리는 방향</b>입니다. <b class="r">빨간 고리</b>는 X, <b class="t">초록 고리</b>는 Y, <b class="k">파란 고리</b>는 Z 슬라이더입니다.</p><p><b>Y를 90°로</b> 하면 빨간 고리와 파란 고리가 한 평면에 겹칩니다. 슬라이더는 셋이지만 돌릴 수 있는 방향은 둘뿐입니다.</p><p>이때 X와 Z를 함께 +15° 하면 서로 상쇄되어 비행기가 <b>움직이지 않습니다</b>.</p>', f: 'X 슬라이더의 축 = Rz × Ry × (1, 0, 0)\nZ 슬라이더의 축 = (0, 0, 1)', leg: [['x', 'X 슬라이더가 도는 고리'], ['y', 'Y 슬라이더'], ['z', 'Z 슬라이더']] },
+3: { tab: '3. 복소수', main: '평면 위의 점과 복소수 곱', hint: '분홍 점을 끌어 보세요', title: '2D에서는 곱하기가 곧 회전', desc: '<p><b class="s">분홍 점 p</b>의 가로는 실수, 세로는 허수입니다. 길이가 1인 복소수 <b class="l">A</b>를 곱하면 p가 A의 각도만큼 돕니다.</p><p>거기에 <b class="n">B</b>를 또 곱하면 더 돕니다. A와 B를 <b>먼저 곱해 둔 수 하나</b>로도 같은 자리에 도착합니다.</p>', f: 'A = cos θ + sin θ · i\n(a + bi)(c + di) = (ac − bd) + (ad + bc)i', leg: [['p', '점 p'], ['e', 'A를 곱한 점'], ['q', 'B까지 곱한 점']] },
+4: { tab: '4. 축과 반각', main: '축 하나와 각도 하나', hint: 'θ를 360°로 만들고 w를 보세요', title: '축 방향과 절반 각도를 네 수에 담기', desc: '<p><b class="y">노란 축</b>을 중심으로 θ만큼 한 번에 돌립니다. 오른쪽 막대는 그 회전을 저장한 <b>w, x, y, z</b>입니다.</p><p>축의 방향은 x, y, z의 비율에, 각도는 w에 들어갑니다. 회전이 없으면 w = 1이고 나머지는 0입니다.</p><p><b>θ = 360°</b>에서는 비행기가 처음 자세인데 w는 <b>−1</b>입니다. 부호가 모두 반대인 두 쿼터니언은 같은 자세입니다.</p>', f: 'w = cos(θ/2)\n(x, y, z) = 축 × sin(θ/2)', leg: [['axis', '회전축'], ['q', 'q의 네 성분']] },
+5: { tab: '5. 샌드위치 곱', main: '점 하나를 돌리는 중간 과정', hint: '세 버튼을 차례로 눌러 보세요', title: '왼쪽에서 절반, 오른쪽에서 절반', desc: '<p><b class="s">분홍 점</b>이 원래 위치입니다. q를 왼쪽에서만 곱하면 <b class="l">주황 점</b>처럼 <b>절반만</b> 돌고, 축 방향 높이 일부가 오른쪽 <b>w 막대</b>로 빠져나갑니다.</p><p>q⁻¹를 오른쪽에서 곱하면 나머지 절반을 돌고, w가 다시 0이 되면서 높이가 돌아옵니다. <b class="n">하늘색 점</b>이 정확히 θ만큼 돈 결과입니다.</p><p>점의 높이를 0°로 두면 중간에도 w가 0입니다. 그래도 절반만 돌아 있으므로 오른쪽 곱은 필요합니다.</p>', f: "p = (0, x, y, z)\np' = q × p × q⁻¹\n길이가 1이면 q⁻¹ = (w, −x, −y, −z)", leg: [['p', '원래 점 p'], ['e', 'q × p'], ['q', 'q × p × q⁻¹'], ['axis', '회전축']] },
+6: { tab: '6. 합성과 순서', main: '두 회전을 곱한 순서만 바꾼 결과', hint: '한쪽 각도를 0°로 만들면 어떻게 될까요?', title: '곱한 순서가 돌린 순서', desc: '<p>왼쪽 비행기는 A를 먼저, 오른쪽 비행기는 B를 먼저 돌렸습니다. 두 쿼터니언을 <b>한 번 곱한 결과</b> 하나로 그린 것입니다.</p><p>식에서는 <b>오른쪽에 쓴 회전이 먼저</b> 적용됩니다. 순서를 바꾸면 오른쪽 비행기처럼 다른 자세가 됩니다.</p>', f: 'A 먼저, B 나중 = qB × qA\nB 먼저, A 나중 = qA × qB', leg: [['y', 'A의 축 (Y)'], ['z', 'B의 축 (Z)']] },
+7: { tab: '7. 보간', main: '두 자세 사이를 잇는 길', hint: '재생을 누르고 비행기 앞머리의 길을 비교하세요', title: '각도를 섞는 길과 Slerp의 길', desc: '<p>선은 비행기 <b>앞머리가 지나간 길</b>입니다. <b class="l">주황</b>은 X, Y, Z 각도를 따로 섞은 것이고, <b class="n">하늘색</b>은 Slerp입니다.</p><p>Slerp는 축 하나를 중심으로 일정하게 돌아 회전량이 가장 적습니다. 주황 길은 더 멀리 돌아갑니다.</p><p><b>270° 돌기</b>에서 스위치를 끄면 Slerp도 270°를 돕니다. 켜면 부호를 뒤집어 반대쪽 90°로 갑니다.</p>', f: 'Ω = acos(dot(a, b))\nSlerp = (sin((1−t)Ω)·a + sin(tΩ)·b) / sin Ω\ndot < 0 이면 b = −b', leg: [['e', '오일러 각 보간'], ['q', 'Slerp']] },
+8: { tab: '8. 오차 보정', main: '소수 둘째 자리까지만 저장하며 반복', hint: '누적 횟수를 늘려 보세요', title: '회전을 계속 곱하면 생기는 찌그러짐', desc: '<p>7°짜리 회전을 계속 곱하면서, 매번 소수 둘째 자리까지만 남겼습니다. 왼쪽은 <b class="l">3×3 행렬</b>, 오른쪽은 <b class="n">쿼터니언</b>입니다.</p><p>행렬은 세 축이 따로 어긋나 서로 직각이 아니게 되고, 비행기가 <b>비스듬히 찌그러집니다</b>.</p><p>쿼터니언은 길이 하나만 1로 맞추면 모양이 유지됩니다. 스위치를 끄면 크기가 변합니다.</p>', f: 'q = q / |q|\n|q| = √(w² + x² + y² + z²)', leg: [['e', '행렬을 누적한 비행기'], ['q', '쿼터니언을 누적한 비행기']] }
+};
+
+// ---- 그리기: 시점 회전 후 약한 원근
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || '#e2e8f0'; g.fillText(s, x, y); }
+const PLANE = (() => { const n = [1.5, 0, 0], t = [-1.25, .06, 0], u = [0, .24, 0], d = [0, -.2, 0], l = [0, 0, -.24], r = [0, 0, .24], B = '#cbd5e1', f = []; for (const [a, b] of [[u, r], [r, d], [d, l], [l, u]]) { f.push([[n, a, b], B]); f.push([[t, b, a], '#94a3b8']); } for (const s of [1, -1]) { f.push([[[.4, 0, .18 * s], [-.25, 0, 1.45 * s], [-.55, 0, 1.45 * s], [-.4, 0, .18 * s]], s > 0 ? '#fbbf24' : '#f472b6']); f.push([[[-.85, .05, .08 * s], [-1.15, .05, .55 * s], [-1.35, .05, .55 * s], [-1.2, .05, .06 * s]], '#94a3b8']); } f.push([[[-.75, .12, 0], [-1.2, .68, 0], [-1.4, .68, 0], [-1.25, .06, 0]], '#38bdf8']); return f; })();
+function scene(g, cx, cy, k) {
+    const a = S.yaw * R, b = S.pitch * R, V = p => { const x = p[0] * Math.cos(a) + p[2] * Math.sin(a), z = -p[0] * Math.sin(a) + p[2] * Math.cos(a), y = p[1] * Math.cos(b) - z * Math.sin(b); return [x, y, p[1] * Math.sin(b) + z * Math.cos(b)]; }, P = p => { const v = V(p), s = 9 / (9 - v[2]); return [cx + v[0] * k * s, cy - v[1] * k * s, v[2]]; }, items = [];
+    const api = {
+        P, line(pts, col, w, dash, bias) { for (let i = 1; i < pts.length; i++) { const A = P(pts[i - 1]), B = P(pts[i]); items.push([(A[2] + B[2]) / 2 + (bias || 0), () => { g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.stroke(); g.setLineDash([]); }]); } },
+        dot(p, r, col) { const A = P(p); items.push([A[2] + .05, () => { g.beginPath(); g.arc(A[0], A[1], r, 0, 7); g.fillStyle = col; g.fill(); }]); },
+        text(s, p, col) { const A = P(p); items.push([99, () => label(g, s, A[0], A[1], col, 'center')]); },
+        ring(n, r, col, w) { const u = unit(Math.abs(n[1]) < .9 ? cross(n, EY) : cross(n, EX)), v = cross(n, u), pts = []; for (let i = 0; i <= 72; i++) { const t = i / 72 * 2 * Math.PI; pts.push(add(u.map(c => c * r * Math.cos(t)), v, r * Math.sin(t))); } api.line(pts, col, w); },
+        plane(M, o = {}) { const L = unit([.4, 1, .6]); for (const [f, c] of PLANE) { const pts = f.map(p => add(M(p), o.at || [0, 0, 0])), n = unit(cross(add(pts[1], pts[0], -1), add(pts[2], pts[0], -1))), s = .5 + .5 * Math.abs(dot(n, L)), q = pts.map(P), h = parseInt((o.tint || c).slice(1), 16); items.push([q.reduce((t, p) => t + p[2], 0) / q.length, () => { g.globalAlpha = o.alpha || 1; g.beginPath(); q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fillStyle = `rgb(${[h >> 16, h >> 8 & 255, h & 255].map(v => Math.round(v * s)).join()})`; g.fill(); g.strokeStyle = o.edge || 'rgba(2,6,23,.6)'; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1; }]); } },
+        axes(l, at = [0, 0, 0]) { for (const [e, c, n] of [[EX, C.x, 'X'], [EY, C.y, 'Y'], [EZ, C.z, 'Z']]) { api.line([at, add(at, e, l)], c, 1.6); api.text(n, add(at, e, l + .15), c); } },
+        flush() { items.sort((p, q) => p[0] - q[0]).forEach(i => i[1]()); }
+    }; return api;
+}
+function bars(g, w, h, q, col, range = 1) { const bw = Math.min(30, w * .05), gap = bw * .45, H = h * .36, x0 = w - 4 * (bw + gap) - 10, y0 = h / 2; ['w', 'x', 'y', 'z'].slice(0, q.length).forEach((n, i) => { const x = x0 + (i + 4 - q.length) * (bw + gap), v = clamp(q[i] / range, -1, 1); g.fillStyle = '#111c31'; g.fillRect(x, y0 - H, bw, H * 2); g.fillStyle = i ? [C.x, C.y, C.z][i - 1] : col; g.fillRect(x, y0 - Math.max(0, v) * H, bw, Math.abs(v) * H); label(g, n, x + bw / 2, y0 + H + 14, '#e2e8f0', 'center'); label(g, q[i].toFixed(bw < 24 ? 1 : 2), x + bw / 2, y0 - H - 11, '#cbd5e1', 'center', 11); }); g.strokeStyle = '#64748b'; g.beginPath(); g.moveTo(x0 - 4, y0); g.lineTo(w - 8, y0); g.stroke(); }
+const mainQ = () => euler(S.ex, S.ey, S.ez), byQ = q => p => rot(q, p);
+let view = {};
+function draw() {
+    const { g, w, h } = setup($('cv')), s = S.stage, k = Math.min(w / 6.2, h / 4.3);
+    if (s === 3) return draw2D(g, w, h);
+    const side = s === 4 || s === 5, sc = scene(g, side ? w * .4 : w / 2, h / 2, s === 6 || s === 8 ? Math.min(w / 8.4, h / 3.7) : side ? Math.min(w / 6.6, h / 4.3) : k);
+    if (s === 1) { sc.axes(2); if (S.ghost) sc.plane(byQ(euler(S.ex, S.ey, S.ez, true)), { tint: '#8b6fe8', alpha: .55 }); sc.plane(byQ(mainQ())); }
+    if (s === 2) { const z = axisQ(EZ, S.ez), zy = mul(z, axisQ(EY, S.ey)); [[EZ, 2.05, C.z], [rot(z, EY), 1.85, C.y], [rot(zy, EX), 1.65, C.x]].forEach(([n, r, c]) => { sc.ring(n, r, c, 3); sc.line([n.map(v => -v * r), n.map(v => v * r)], c, 1.2, [4, 4]); }); sc.plane(byQ(mainQ())); }
+    if (s === 4) { const n = axisOf(), q = axisQ(n, S.th); sc.line([n.map(v => -v * 2), n.map(v => v * 2)], C.axis, 3); sc.axes(1.7); sc.plane(byQ([1, 0, 0, 0]), { tint: '#64748b', alpha: .22 }); sc.plane(byQ(q)); const tip = [], m = S.th % 360 || (S.th ? 360 : 0); for (let i = 0; i <= 60; i++) tip.push(rot(axisQ(n, m * i / 60), [1.5, 0, 0])); sc.line(tip, C.q, 2, [3, 4]); sc.flush(); bars(g, w, h, q, C.q); return; }
+    if (s === 5) {
+        const r = 1.7, p = [Math.cos(S.sh * R) * r, Math.sin(S.sh * R) * r, 0], q = axisQ(EY, S.st), m = mul(q, [0, ...p]), e = mul(m, conj(q)), arc = (a, b) => { const o = []; for (let i = 0; i <= 40; i++) o.push(rot(axisQ(EY, a + (b - a) * i / 40), p)); return o; };
+        sc.line([[0, -2, 0], [0, 2, 0]], C.axis, 2.5); sc.ring(EY, r, '#334155', 1); sc.ring([0, 0, 1], r, '#1e293b', 1); sc.ring([1, 0, 0], r, '#1e293b', 1); sc.line([[0, 0, 0], p], C.p, 2); sc.dot(p, 7, C.p); sc.text('p', add(p, unit(p), .22), C.p);
+        if (S.k >= 1) { const v = m.slice(1); sc.line([[0, 0, 0], v], C.e, 2); sc.dot(v, 7, C.e); sc.text('q × p', add(v, unit(v), .3), C.e); }
+        if (S.k >= 2) { const v = e.slice(1); sc.line(arc(0, S.st), C.q, 2, [3, 4]); sc.line([[0, 0, 0], v], C.q, 2); sc.dot(v, 7, C.q); sc.text('결과', add(v, unit(v), .3), C.q); }
+        sc.flush(); bars(g, w, h, [[0, ...p], m, e][S.k], '#e2e8f0', r); return;
+    }
+    if (s === 6) { const A = axisQ(EY, S.ca), B = axisQ(EZ, S.cb); [[mul(B, A), -2, 'A 먼저'], [mul(A, B), 2, 'B 먼저']].forEach(([q, x, n]) => { const at = rot(axisQ(EY, -S.yaw), [x, 0, 0]); const c = sc.P(at); sc.axes(1.35, at); sc.plane(byQ(q), { at }); label(g, n, c[0], 20, '#e2e8f0', 'center', 14); }); }
+    if (s === 7) { const [a, b] = PRE[S.preset], qa = euler(...a), qb = euler(...b), E = t => euler(...a.map((v, i) => v + (b[i] - v) * t)), Q = t => slerp(qa, qb, t, S.short), path = f => Array.from({ length: 91 }, (_, i) => rot(f(i / 90), [1.5, 0, 0])); sc.ring(EY, 1.5, '#1e293b', 1); sc.line(path(E), C.e, 3); sc.line(path(Q), C.q, 3); sc.plane(byQ(E(S.t)), { tint: '#c2733a', alpha: .5 }); sc.plane(byQ(Q(S.t))); sc.dot(rot(E(S.t), [1.5, 0, 0]), 6, C.e); sc.dot(rot(Q(S.t), [1.5, 0, 0]), 6, C.q); }
+    if (s === 8) { const d = drift(), at = x => rot(axisQ(EY, -S.yaw), [x, 0, 0]), n2 = dot(d.q, d.q); [[p => [0, 1, 2].map(i => d.M[0][i] * p[0] + d.M[1][i] * p[1] + d.M[2][i] * p[2]), -2, '3×3 행렬', C.e], [p => rot(d.q, p), 2, '쿼터니언', C.q]].forEach(([M, x, n, c]) => { const o = at(x); [EX, EY, EZ].forEach((e, i) => sc.line([o, add(o, M(e), 1.4)], [C.x, C.y, C.z][i], 1.6)); sc.plane(M, { at: o }); label(g, n, sc.P(o)[0], 20, c, 'center', 14); }); void n2; }
+    sc.flush();
+}
+const cm = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], ca = d => [Math.cos(d * R), Math.sin(d * R)];
+function draw2D(g, w, h) {
+    const k = Math.min(w, h) / 3.2, X = p => [w / 2 + p[0] * k, h / 2 - p[1] * k], A = ca(S.a2), B = ca(S.b2), p = S.p2, a = cm(A, p), b = cm(B, a); view = { k, w, h };
+    g.strokeStyle = '#1e293b'; g.lineWidth = 1; for (let i = -3; i <= 3; i++) { let q = X([i * .5, 0]); g.beginPath(); g.moveTo(q[0], 0); g.lineTo(q[0], h); q = X([0, i * .5]); g.moveTo(0, q[1]); g.lineTo(w, q[1]); g.stroke(); } const o = X([0, 0]); g.strokeStyle = '#475569'; g.beginPath(); g.moveTo(0, o[1]); g.lineTo(w, o[1]); g.moveTo(o[0], 0); g.lineTo(o[0], h); g.stroke(); label(g, '실수', w - 34, o[1] - 12, C.mute); label(g, '허수 i', o[0] + 8, 14, C.mute); g.strokeStyle = '#334155'; g.beginPath(); g.arc(o[0], o[1], k, 0, 7); g.stroke();
+    const t0 = Math.atan2(p[1], p[0]) / R, arc = (r, s, e, c) => { g.beginPath(); for (let i = 0; i <= 40; i++) { const q = X(ca(s + (e - s) * i / 40).map(v => v * r)); i ? g.lineTo(...q) : g.moveTo(...q); } g.strokeStyle = c; g.lineWidth = 2; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); }, l = Math.hypot(...p); arc(l * .5, t0, t0 + S.a2, C.e); arc(l * .65, t0 + S.a2, t0 + S.a2 + S.b2, C.q);
+    [[p, C.p, 'p'], [a, C.e, 'A × p'], [b, C.q, 'B × A × p']].forEach(([v, c, n]) => { const q = X(v); g.strokeStyle = c; g.lineWidth = 2.5; g.beginPath(); g.moveTo(...o); g.lineTo(...q); g.stroke(); g.beginPath(); g.arc(q[0], q[1], 8, 0, 7); g.fillStyle = c; g.fill(); label(g, n, q[0], q[1] - 18, c, 'center'); });
+}
+const f2 = v => (Math.abs(v) < .005 ? 0 : v).toFixed(2), vec = a => '(' + a.map(f2).join(', ') + ')', cx = a => `${f2(a[0])} ${a[1] < 0 ? '−' : '+'} ${f2(Math.abs(a[1]))}i`;
+function read() {
+    const s = S.stage, o = []; let t = '';
+    if (s === 1) { t = '두 순서의 차이'; o.push(['자세 차이', angle(mainQ(), euler(S.ex, S.ey, S.ez, true)).toFixed(0) + '°'], ['앞머리 방향', vec(rot(mainQ(), EX))]); }
+    if (s === 2) { const x = rot(mul(axisQ(EZ, S.ez), axisQ(EY, S.ey)), EX), a = Math.acos(clamp(Math.abs(x[2]), 0, 1)) / R; t = 'X 고리와 Z 고리'; o.push(['두 축 사이 각', a.toFixed(0) + '°'], ['돌릴 수 있는 방향', a < 1 ? '2개 (짐벌락)' : '3개']); if (S.moved !== null) o.push(['방금 바뀐 자세', S.moved.toFixed(0) + '°']); }
+    if (s === 3) { const A = ca(S.a2), B = ca(S.b2), M = cm(B, A); t = '복소수 값'; o.push(['A', cx(A)], ['B', cx(B)], ['B × A (회전 하나)', cx(M)], ['(B × A) × p', cx(cm(M, S.p2))]); }
+    if (s === 4) { const q = axisQ(axisOf(), S.th); t = 'q의 성질'; o.push(['저장한 절반 각', S.th / 2 + '°'], ['길이 |q|', len(q).toFixed(2)], ['처음 자세와의 차이', angle(q, [1, 0, 0, 0]).toFixed(0) + '°']); }
+    if (s === 5) { const r = 1.7, p = [0, Math.cos(S.sh * R) * r, Math.sin(S.sh * R) * r, 0], q = axisQ(EY, S.st), m = mul(q, p), e = mul(m, conj(q)), v = [p, m, e][S.k]; t = ['점 p', 'q × p', 'q × p × q⁻¹'][S.k]; o.push(['w', f2(v[0])], ['x, y, z', vec(v.slice(1))], ['xyz 길이', len(v.slice(1)).toFixed(2)], ['축 둘레로 돈 각', [0, S.st / 2, S.st][S.k] + '°']); }
+    if (s === 6) { const A = axisQ(EY, S.ca), B = axisQ(EZ, S.cb); t = '합성한 쿼터니언'; o.push(['qB × qA', vec(mul(B, A))], ['qA × qB', vec(mul(A, B))], ['두 자세의 차이', angle(mul(A, B), mul(B, A)).toFixed(0) + '°']); }
+    if (s === 7) { const [a, b] = PRE[S.preset], qa = euler(...a), qb = euler(...b), sum = f => { let n = 0; for (let i = 0; i < 180; i++) n += angle(f(i / 180), f((i + 1) / 180)); return n.toFixed(0) + '°'; }; t = '처음부터 끝까지 돈 양'; o.push(['오일러 각 보간', sum(t => euler(...a.map((v, i) => v + (b[i] - v) * t)))], ['Slerp', sum(t => slerp(qa, qb, t, S.short))], ['두 쿼터니언의 내적', dot(qa, qb).toFixed(2)]); }
+    if (s === 8) { const d = drift(), L = d.M.map(len), c = Math.max(...[[0, 1], [1, 2], [0, 2]].map(([i, j]) => Math.abs(90 - Math.acos(clamp(dot(unit(d.M[i]), unit(d.M[j])), -1, 1)) / R))); t = '찌그러진 정도'; o.push(['행렬 축 길이', `${Math.min(...L).toFixed(2)} ~ ${Math.max(...L).toFixed(2)}`], ['직각에서 벗어남', c.toFixed(1) + '°'], ['쿼터니언 길이', len(d.q).toFixed(3)]); }
+    $('read-title').textContent = t; $('read').innerHTML = o.map(r => `<dt>${r[0]}</dt><dd class="num">${r[1]}</dd>`).join('');
+}
+let queued = false;
+function render() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; draw(); read(); for (const [k, , , , , u] of SL) { $('s-' + k).value = S[k]; $('v-' + k).textContent = (k === 't' ? S.t.toFixed(2) : Math.round(S[k])) + u; } $('steps').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === S.k)); document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.p === S.preset)); $('b-play').textContent = S.play ? '멈추기' : '재생'; $('b-play').setAttribute('aria-pressed', S.play); }); }
+for (const [k, n, a, b, st, , d] of SL) { const l = document.createElement('label'); l.className = 'sl'; l.dataset.in = d; l.innerHTML = `<span>${n} <b class="num" id="v-${k}"></b></span><input type="range" id="s-${k}" min="${a}" max="${b}" step="${st}">`; $('ctl').append(l); $('s-' + k).oninput = e => { S[k] = +e.target.value; S.moved = null; if (k === 't') S.play = false; render(); }; }
+function stage(n) {
+    S.stage = n; S.play = false; S.moved = null; if (n === 5) S.k = 2; S.yaw = n === 5 ? 35 : -32; S.pitch = 22; const I = INFO[n]; $('main-title').textContent = I.main; $('hint').textContent = I.hint; $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f;
+    $('legend').innerHTML = I.leg.map(l => `<span><i style="border-color:${C[l[0]]}"></i>${l[1]}</span>`).join(''); document.querySelectorAll('[data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(n)); });
+    [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === n); b.tabIndex = i + 1 === n ? 0 : -1; }); render();
+}
+Object.keys(INFO).forEach(n => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = INFO[n].tab; b.onclick = () => stage(+n); $('tabs').append(b); });
+$('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = clamp(S.stage + d, 1, 8); stage(n); $('tabs').children[n - 1].focus(); } });
+const wrap = d => d > 180 ? d - 360 : d;
+$('b-lock').onclick = () => { S.ey = 90; S.moved = null; render(); }; $('b-free').onclick = () => { S.ey = 0; S.moved = null; render(); }; $('b-both').onclick = () => { const q = mainQ(); S.ex = wrap(S.ex + 15); S.ez = wrap(S.ez + 15); S.moved = angle(q, mainQ()); render(); };
+for (const d of [360, 180, 60]) $('b-' + d).onclick = () => { S.th = d; render(); };
+$('steps').querySelectorAll('button').forEach(b => { b.onclick = () => { S.k = +b.dataset.k; render(); }; }); document.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => { S.preset = +b.dataset.p; render(); }; });
+for (const [id, k] of [['t-ghost', 'ghost'], ['t-short', 'short'], ['t-norm', 'norm']]) $(id).onchange = e => { S[k] = e.target.checked; render(); };
+let last = 0; const loop = now => { if (!S.play) return; S.t = (S.t + Math.min(50, now - last) / 3500) % 1; last = now; render(); requestAnimationFrame(loop); }; $('b-play').onclick = () => { S.play = !S.play; last = performance.now(); if (S.play) requestAnimationFrame(loop); render(); };
+const cv = $('cv'); let drag = null;
+cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); if (S.stage === 3) point(e); });
+function point(e) { const r = cv.getBoundingClientRect(), p = [(e.clientX - r.left - view.w / 2) / view.k, -(e.clientY - r.top - view.h / 2) / view.k], l = Math.hypot(...p) || 1, m = clamp(l, .25, 1.45); S.p2 = p.map(v => v / l * m); render(); }
+cv.addEventListener('pointermove', e => { if (!drag) return; if (S.stage === 3) return point(e); S.yaw += (e.clientX - drag[0]) * .5; S.pitch = clamp(S.pitch + (e.clientY - drag[1]) * .4, -85, 85); drag = [e.clientX, e.clientY]; render(); });
+cv.addEventListener('pointerup', () => { drag = null; }); cv.addEventListener('pointercancel', () => { drag = null; }); window.addEventListener('resize', render);
+stage(1);
+})();
+</script>
+</body>
+</html>

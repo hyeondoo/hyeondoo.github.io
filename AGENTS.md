@@ -89,7 +89,7 @@
 | `data-related` | 그래프의 굵은 선. 명세서가 본문에서 서로 안내하는 문서만 적음. 없으면 속성 생략 |
 | `data-keywords` | 화면에 보이지 않는 검색어 |
 
-- 주제어는 **기존 단어를 먼저 재사용**하세요: `높이맵`, `깊이 버퍼`, `프리즘 셸`, `자체 그림자`, `복셀`, `간접광`, `격자 시뮬레이션`, `바뀐 곳만 갱신`, `카메라를 따르는 격자`. 문서가 실제로 다루는 내용만 답니다.
+- 주제어는 **기존 단어를 먼저 재사용**하세요: `높이맵`, `깊이 버퍼`, `프리즘 셸`, `자체 그림자`, `복셀`, `간접광`, `격자 시뮬레이션`, `바뀐 곳만 갱신`, `카메라를 따르는 격자`, `셰이더 배우기`, `행렬 계산`. 문서가 실제로 다루는 내용만 답니다.
 - 맞는 주제가 없을 때만 새 `<section class="topic" data-topic="영문 id" style="--c: 색상">`을 기존 묶음과 같은 구조로 추가합니다.
 
 ### 3.2 참고 링크 추가
@@ -158,3 +158,11 @@
 | 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
 | :--- | :--- | :--- | :--- |
 | 넓은 야외에 강과 계곡을 넣을 때 | [`river_valley_water.html`](./river_valley_water.html) | [`agents/river_valley_water.md`](./agents/river_valley_water.md) | 오픈월드 강·계곡 수면 셰이더, 2-Phase 플로우 맵, 하이브리드 LOD 및 수직 물보라 확장 천수 입자(SWE) 파이프라인 (2D 평면/단면 시뮬레이터 + 3D GPU 구현 명세서) |
+
+### 기초 원리
+
+| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
+| :--- | :--- | :--- | :--- |
+| 셰이더나 메시가 왜 느린지 이해하고 줄일 때 | [`gpu_pipeline.html`](./gpu_pipeline.html) | [`agents/gpu_pipeline.md`](./agents/gpu_pipeline.md) | GPU 파이프라인: 워프와 분기, 메모리 대기, 2×2 픽셀 묶음, ROP 순서와 병목 찾기 (단계별 시뮬레이터 + 렌더러 구현·최적화 명세서) |
+| 물체나 카메라의 회전을 저장하고, 합치고, 부드럽게 이을 때 | [`quaternion_rotation.html`](./quaternion_rotation.html) | [`agents/quaternion_rotation.md`](./agents/quaternion_rotation.md) | 쿼터니언 회전: 규약, 합성·적용·보간, 오일러·행렬 변환, 압축과 오차 보정 (3D 시뮬레이터 + C++/HLSL용 구현 명세서) |
+| 라이브러리 없이 신경망이 배우는 원리를 확인할 때 | [`neural_network.html`](./neural_network.html) | [`agents/neural_network.md`](./agents/neural_network.md) | 신경망과 역전파: NumPy 학습 코드와 기울기 검사, 가중치 내보내기, 컴퓨트 셰이더 추론 (학습 시뮬레이터 + 구현 명세서) |

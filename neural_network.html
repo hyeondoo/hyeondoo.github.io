@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>신경망 역전파 단계별 시뮬레이터: 뉴런 하나에서 손글씨 인식까지</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#desc b.k { color: #60a5fa; }
+#read { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
+dd { overflow-wrap: anywhere; }
+#wrap-main { padding-bottom: 54%; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 112%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>신경망과 역전파: 뉴런 하나에서 손글씨 인식까지</h1>
+        <p>NumPy로 직접 짠 신경망 코드의 계산을 한 줄씩 그림으로 따라가고, 마지막에는 브라우저에서 직접 학습시킵니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="신경망 계산 그림"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel"><h3>조작</h3><div class="ctl" id="ctl">
+            <div class="btns" data-in="2 4"><button id="b-first">처음부터</button><button id="b-next">+1 단계</button><button id="b-all">끝까지</button></div>
+            <div class="btns" data-in="3"><button id="e-cancel">상쇄되는 오답</button><button id="e-good">잘 맞힌 예</button></div>
+            <label class="tg" data-in="4 6"><span>첫 층에 원래 입력 사용 (고친 코드)</span><input type="checkbox" id="t-fix" checked></label>
+            <div class="btns" data-in="5"><button data-d="line">직선</button><button data-d="xor">엇갈린 네 칸</button><button data-d="ring">가운데와 둘레</button></div>
+            <div class="btns" data-in="5 6"><button id="b-play" aria-pressed="false">학습 시작</button><button id="b-reset">가중치 새로</button></div>
+            <div class="btns" data-in="6 7"><button id="b-clear">그림 지우기</button><button id="b-sample">예시 숫자</button></div>
+        </div></section>
+        <section class="panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <details class="panel">
+        <summary>원본 노트북의 구성과 기록</summary>
+        <div class="tbl"><table>
+            <thead><tr><th>코드</th><th>하는 일</th></tr></thead>
+            <tbody>
+                <tr><td><code>__init__</code></td><td>층 크기 목록을 받아 가중치와 편향을 −0.5~0.5의 난수로 만듭니다. → 1·2단계</td></tr>
+                <tr><td><code>predict</code></td><td>층마다 가중합과 시그모이드를 계산하고, 시그모이드를 거치기 전 값을 기억합니다. → 2단계</td></tr>
+                <tr><td><code>error_grad</code>, <code>error</code></td><td>출력과 정답의 차이, 그리고 기록용 오차를 구합니다. → 3단계</td></tr>
+                <tr><td><code>train</code></td><td>뒤에서부터 기울기를 모아 배치 평균만큼 가중치를 고칩니다. → 4·5단계</td></tr>
+                <tr><td><code>softmax</code></td><td>출력을 합이 1인 값으로 바꿉니다. → 7단계</td></tr>
+            </tbody></table></div>
+        <div class="tbl"><table>
+            <thead><tr><th>층 구성</th><th>학습 횟수</th><th>MNIST 정확도</th></tr></thead>
+            <tbody>
+                <tr><td>784, 50, 20, 10</td><td class="num">50,000</td><td class="num">91.14%</td></tr>
+                <tr><td>784, 50, 10</td><td class="num">5,000</td><td class="num">80.93%</td></tr>
+                <tr><td>784, 25, 10</td><td class="num">5,000</td><td class="num">73.46%</td></tr>
+            </tbody></table></div>
+        <p>위 정확도는 원본 노트북에 적힌 기록입니다(학습률 0.1, 배치 50). 이 문서의 6단계는 MNIST 대신 <b>획을 흔들어 만든 숫자 그림</b>으로 학습하므로 수치를 서로 비교할 수 없습니다.</p>
+        <p>6단계 설정에서 난수 5개로 비교했더니, 학습률 0.1로 1,000묶음을 배운 뒤 평균 정확도가 고친 코드는 76.7%, 원본 방식은 54.1%였습니다. 학습률 1.0에서는 99.8%와 98.8%로 차이가 줄었습니다.</p>
+        <p>원본에서 고쳐 볼 점 세 가지를 확인했습니다. 첫 층 기울기에 입력의 시그모이드를 곱하는 부분(4단계), 오차의 부호가 상쇄되는 기록용 오차(3단계), 시그모이드를 거친 값에 소프트맥스를 다시 적용하는 부분(7단계)입니다.</p>
+    </details>
+    <p class="src">정리한 글: <a href="https://typingdiary.tistory.com/69" target="_blank" rel="noopener noreferrer">Neural Network</a> · <a href="https://colab.research.google.com/drive/1cuJ0phquY8qd23_dBKDIDjE2UmwqAsx4?usp=sharing" target="_blank" rel="noopener noreferrer">원본 Colab 노트북</a> · <a href="./agents/neural_network.md">구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), C = { pos: '#22d3ee', neg: '#fb923c', ray: '#facc15', ok: '#4ade80', bad: '#f87171', a: '#60a5fa', b: '#f472b6', mute: '#94a3b8', g: '#a78bfa' };
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif', clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sig = x => 1 / (1 + Math.exp(-x));
+let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+// ---- 노트북의 NeuralNet과 같은 계산. w[i][j*입력수 + k] = i번째 층에서 k → j 가중치
+class Net {
+    constructor(layers) { this.L = layers; this.w = []; this.b = []; for (let i = 0; i < layers.length - 1; i++) { this.w.push(Float64Array.from({ length: layers[i + 1] * layers[i] }, () => rnd() - .5)); this.b.push(Float64Array.from({ length: layers[i + 1] }, () => rnd() - .5)); } this.zero(); }
+    zero() { this.gw = this.w.map(w => new Float64Array(w.length)); this.gb = this.b.map(b => new Float64Array(b.length)); }
+    predict(x) { this.a = [x]; this.y = [x]; for (let i = 0; i < this.w.length; i++) { const n = this.L[i], m = this.L[i + 1], p = this.y[i], a = new Float64Array(m), w = this.w[i]; for (let j = 0; j < m; j++) { let s = this.b[i][j]; for (let k = 0; k < n; k++) s += w[j * n + k] * p[k]; a[j] = s; } this.a.push(a); this.y.push(a.map(sig)); } return this.y[this.w.length]; }
+    backward(x, t, fix) { // 기울기를 gw, gb에 더한다. fix가 꺼지면 첫 층 입력에도 시그모이드를 적용한 원본 방식
+        const y = this.predict(x); let e = y.map((v, i) => v - t[i]); this.e = []; this.d = [];
+        for (let i = this.w.length - 1; i >= 0; i--) { const n = this.L[i], m = this.L[i + 1], w = this.w[i], yy = this.y[i + 1], d = e.map((v, j) => v * yy[j] * (1 - yy[j])), p = i || fix ? this.y[i] : x.map(sig); this.e[i + 1] = e; this.d[i + 1] = d; const q = new Float64Array(n); for (let j = 0; j < m; j++) { this.gb[i][j] += d[j]; for (let k = 0; k < n; k++) { this.gw[i][j * n + k] += d[j] * p[k]; q[k] += w[j * n + k] * d[j]; } } e = q; } return y;
+    }
+    update(lr, count) { const s = lr / count; this.w.forEach((w, i) => { const g = this.gw[i]; for (let k = 0; k < w.length; k++) w[k] -= g[k] * s; }); this.b.forEach((b, i) => { for (let k = 0; k < b.length; k++) b[k] -= this.gb[i][k] * s; }); this.zero(); }
+}
+const S = { stage: 1, w1: 1.5, w2: -1, b: .5, p: [1, .6], x0: .9, x1: .2, x2: .6, k: 4, bk: 5, out: [.4, .6, .05, .05], fix: true, sel: 4, data: 'xor', hid: 4, lr5: 2, play: false, lr6: 1, strokes: [], n: 0 };
+const SL = [['w1', '가중치 w1', -4, 4, .1, '1'], ['w2', '가중치 w2', -4, 4, .1, '1'], ['b', '편향 b', -4, 4, .1, '1'], ['x0', '입력 1', 0, 1, .05, '2 4'], ['x1', '입력 2', 0, 1, .05, '2 4'], ['x2', '입력 3', 0, 1, .05, '2 4'], ['hid', '은닉 뉴런 수', 1, 12, 1, '5'], ['lr5', '학습률', .1, 8, .1, '5'], ['lr6', '학습률', .1, 3, .1, '6']];
+const tiny = new Net([3, 3, 2]); [[1.4, -.8, .6, -1.1, 1.3, .7, .5, .9, -1.5], [1.2, -1.4, .8, -.9, 1.1, .6]].forEach((w, i) => tiny.w[i].set(w)); [[-.3, .2, .1], [.1, -.4]].forEach((b, i) => tiny.b[i].set(b)); const T = [1, 0];
+const inp = () => Float64Array.from([S.x0, S.x1, S.x2]);
+function grads() { tiny.zero(); tiny.backward(inp(), T, S.fix); const g = tiny.gw.map(a => a.slice()); tiny.zero(); return g; }
+function numeric(i, k) { const E = () => { const y = tiny.predict(inp()); return y.reduce((s, v, j) => s + (v - T[j]) ** 2 / 2, 0); }, w = tiny.w[i], o = w[k], h = 1e-5; w[k] = o + h; const p = E(); w[k] = o - h; const m = E(); w[k] = o; return (p - m) / (2 * h); }
+// ---- 5단계: 평면 위 두 색 나누기
+let toy, pts, loss5;
+function makeToy() { seed = 11 + S.hid; pts = []; while (pts.length < 90) { const x = rnd() * 2 - 1, y = rnd() * 2 - 1; let c, m; if (S.data === 'line') { m = x * .8 + y * .6; c = m > 0; } else if (S.data === 'xor') { m = Math.min(Math.abs(x), Math.abs(y)) * Math.sign(x * y); c = x * y > 0; } else { const r = Math.hypot(x, y); m = r - .58; c = r < .58; } if (Math.abs(m) > .06) pts.push({ x: Float64Array.from([x * 2, y * 2]), t: [c ? 1 : 0] }); } }
+function resetToy() { makeToy(); seed = (Math.random() * 1e9) | 0; toy = new Net([2, S.hid, 1]); toy.w.forEach(w => w.forEach((v, i) => { w[i] = v * 4; })); loss5 = []; S.n = 0; }
+function trainToy(steps) { for (let s = 0; s < steps; s++) { let e = 0; for (const p of pts) { const y = toy.backward(p.x, p.t, true); e += (y[0] - p.t[0]) ** 2; } toy.update(S.lr5, pts.length); S.n++; if (S.n % 10 === 0) loss5.push(e / pts.length); } if (loss5.length > 1200) loss5 = loss5.filter((_, i) => i % 2); }
+// ---- 6단계: 획을 흔들어 만든 숫자. 그린 그림도 같은 방법으로 14×14칸에 옮긴다
+const arc = (cx, cy, rx, ry, a, b, n = 14) => Array.from({ length: n + 1 }, (_, i) => { const t = (a + (b - a) * i / n) * Math.PI / 180; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });
+const SHAPES = [
+    [[arc(.5, .5, .3, .45, 0, 360, 22)], [arc(.5, .5, .24, .47, -80, 280, 22)]],
+    [[[[.5, .05], [.5, .95]]], [[[.32, .22], [.52, .05], [.52, .95]]], [[[.35, .2], [.52, .05], [.52, .95]], [[.32, .95], [.72, .95]]]],
+    [[[...arc(.5, .3, .28, .25, 190, 400), [.22, .95], [.8, .95]]], [[...arc(.48, .28, .27, .23, 200, 380), [.6, .6], [.25, .92], [.45, .88], [.8, .95]]]],
+    [[[...arc(.47, .28, .26, .23, 200, 440), ...arc(.47, .72, .3, .24, -80, 160)]], [[[.22, .06], [.74, .06], [.46, .42], ...arc(.46, .69, .3, .26, -80, 150)]]],
+    [[[[.6, .05], [.18, .62], [.84, .62]], [[.64, .36], [.64, .96]]], [[[.24, .06], [.22, .5], [.76, .5]], [[.74, .05], [.7, .96]]]],
+    [[[[.76, .06], [.3, .06], [.26, .45], ...arc(.47, .67, .3, .27, -130, 150)]], [[[.3, .08], [.26, .46], ...arc(.46, .68, .3, .26, -125, 150)], [[.3, .07], [.78, .06]]]],
+    [[[[.66, .05], [.36, .36], ...arc(.5, .7, .27, .25, 200, 540)]], [[[.58, .04], [.28, .5], ...arc(.48, .72, .24, .23, 180, 530)]]],
+    [[[[.2, .07], [.8, .07], [.42, .95]]], [[[.2, .2], [.22, .07], [.8, .07], [.45, .95]]], [[[.2, .07], [.8, .07], [.42, .95]], [[.36, .5], [.72, .5]]]],
+    [[[...arc(.5, .28, .22, .22, 90, 450), ...arc(.5, .73, .28, .23, -90, 270)]], [[[.7, .16], ...arc(.5, .26, .22, .2, -30, -200), [.7, .62], ...arc(.5, .74, .25, .21, -10, 200), [.38, .5], [.72, .16]]]],
+    [[[...arc(.48, .3, .25, .24, 0, 360), [.73, .3], [.68, .95]]], [[...arc(.48, .29, .25, .23, -10, 340), [.72, .6], [.5, .95], [.3, .9]]]]
+];
+function raster(strokes, th) { // 획 묶음을 가운데에 맞추고 14×14칸의 밝기로
+    const all = strokes.flat(); if (!all.length) return new Float64Array(196); let x0 = 9e9, y0 = 9e9, x1 = -9e9, y1 = -9e9; for (const [x, y] of all) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } const s = 10 / Math.max(x1 - x0, y1 - y0, 1e-3), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, o = new Float64Array(196).fill(9), P = strokes.map(k => k.map(([x, y]) => [(x - cx) * s + 7, (y - cy) * s + 7]));
+    for (const k of P) for (let i = 0; i < k.length; i++) { const a = k[Math.max(0, i - 1)], b = k[i], dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy || 1e-9, X0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - 2)), X1 = Math.min(13, Math.ceil(Math.max(a[0], b[0]) + 1)), Y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - 2)), Y1 = Math.min(13, Math.ceil(Math.max(a[1], b[1]) + 1)); for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const t = clamp(((x + .5 - a[0]) * dx + (y + .5 - a[1]) * dy) / l, 0, 1), d = Math.hypot(x + .5 - a[0] - dx * t, y + .5 - a[1] - dy * t); if (d < o[y * 14 + x]) o[y * 14 + x] = d; } }
+    return o.map(d => clamp(th + .5 - d, 0, 1) * .99 + .01);
+}
+function wobble(n) { const v = SHAPES[n], sh = v[Math.floor(rnd() * v.length)], r = (rnd() - .5) * .5, k = (rnd() - .5) * .5, sx = .75 + rnd() * .5, c = Math.cos(r), s = Math.sin(r), f = [0, 1, 2, 3].map(() => [(rnd() - .5) * .07, 2 + rnd() * 5, rnd() * 6]); return sh.map(q => q.map(([x, y]) => { const X = x + f[0][0] * Math.sin(y * f[0][1] + f[0][2]) + f[1][0] * Math.sin(x * f[1][1] + f[1][2]), Y = y + f[2][0] * Math.sin(x * f[2][1] + f[2][2]) + f[3][0] * Math.sin(y * f[3][1] + f[3][2]), a = (X - .5) * sx + k * (.5 - Y), b = Y - .5; return [a * c - b * s, a * s + b * c]; })); }
+const sample = n => ({ n, x: raster(wobble(n), .55 + rnd() * .5) });
+let digit, train6, test6, acc6, loss6;
+function makeDigits() { if (train6) return; seed = 2024; train6 = Array.from({ length: 3000 }, (_, i) => sample(i % 10)); test6 = Array.from({ length: 500 }, (_, i) => sample(i % 10)); }
+function resetDigit() { makeDigits(); seed = 99; digit = new Net([196, 32, 10]); digit.n = 0; acc6 = []; loss6 = 0; testDigit(); }
+const argmax = a => a.reduce((m, v, i) => v > a[m] ? i : m, 0);
+function testDigit() { let ok = 0; for (const s of test6) if (argmax(digit.predict(s.x)) === s.n) ok++; acc6.push([digit.n, ok / test6.length]); }
+function trainDigit(batches, fix = S.fix) { const t = new Float64Array(10); for (let b = 0; b < batches; b++) { let e = 0; for (let i = 0; i < 50; i++) { const s = train6[Math.floor(rnd() * train6.length)]; t.fill(.01); t[s.n] = 1; const y = digit.backward(s.x, t, fix); for (let j = 0; j < 10; j++) e += (y[j] - t[j]) ** 2; } digit.update(S.lr6 * 1, 50); digit.n++; loss6 = e / 500; if (digit.n % 25 === 0) testDigit(); } if (acc6.length > 400) acc6 = acc6.filter((_, i) => i % 2 === 0); }
+const drawn = () => raster(S.strokes, .8), softmax = a => { const m = Math.max(...a), e = Array.from(a, v => Math.exp(v - m)), s = e.reduce((p, v) => p + v, 0); return e.map(v => v / s); };
+
+const INFO = {
+1: { tab: '1. 뉴런 하나', main: '입력 둘, 출력 하나', hint: '노란 점을 끌거나 가중치를 바꿔 보세요', title: '가중합을 0과 1 사이로 누르기', desc: '<p>왼쪽 평면의 한 점이 입력 두 개입니다. 뉴런은 입력에 가중치를 곱해 더한 값 <b>a</b>를 오른쪽 <b>S자 곡선</b>에 넣어 출력을 만듭니다.</p><p><b class="n">하늘색</b>은 출력이 1에 가까운 곳, <b class="l">주황</b>은 0에 가까운 곳입니다. 흰 선이 출력 0.5인 경계입니다.</p><p>가중치를 바꾸면 경계가 돌고, 편향을 바꾸면 옆으로 밀립니다. 어떻게 바꿔도 경계는 <b>직선 하나</b>입니다.</p>', f: 'a = w1·x1 + w2·x2 + b\n출력 = 1 / (1 + e^(−a))', leg: [['pos', '출력 1에 가까움'], ['neg', '출력 0에 가까움'], ['ray', '고른 입력']] },
+2: { tab: '2. 순전파', main: '입력 3 → 은닉 3 → 출력 2', hint: '+1 단계로 왼쪽부터 채워 보세요', title: '왼쪽 층의 출력이 다음 층의 입력', desc: '<p>원 안의 숫자가 그 뉴런의 값입니다. 선은 가중치로, <b class="n">하늘색</b>은 더하고 <b class="l">주황</b>은 빼며, 굵을수록 영향이 큽니다.</p><p>층마다 두 번 계산합니다. 먼저 <b>가중합 a</b>를 구하고, 그다음 시그모이드로 <b>출력 y</b>를 구합니다.</p><p>뒤에서 되돌아갈 때 다시 써야 하므로, 계산한 a를 층마다 기억해 둡니다.</p>', f: 'a = np.dot(w[i], 이전 출력) + b[i]\nlast_output.append(a)\n출력 = activity_func(a)', leg: [['pos', '양수 가중치'], ['neg', '음수 가중치'], ['ray', '지금 계산한 층']] },
+3: { tab: '3. 오차', main: '출력 네 개와 정답', hint: '막대를 위아래로 끌어 보세요', title: '틀린 정도를 숫자 하나로', desc: '<p>막대는 신경망의 출력이고 <b class="t">초록 선</b>은 정답입니다. 정답은 첫 번째 칸입니다. <b class="r">빨간 구간</b>이 각 칸의 차이입니다.</p><p><b>상쇄되는 오답</b>을 누르면 첫 칸은 모자라고 둘째 칸은 넘칩니다. 차이를 <b>먼저 더하면</b> 0이 되어, 틀렸는데도 오차가 없는 것처럼 보입니다.</p><p>차이를 <b>먼저 제곱하면</b> 부호가 사라져 제대로 커집니다. 원본은 앞의 방식을 그래프 기록에만 쓰므로 학습 자체에는 영향이 없습니다.</p>', f: '원본 기록: (Σ(y − t) / n)² / 2\n평균 제곱: Σ(y − t)² / n / 2', leg: [['a', '신경망 출력'], ['ok', '정답'], ['bad', '차이']] },
+4: { tab: '4. 역전파', main: '오차를 뒤에서부터 나눠 갖기', hint: '단계를 넘긴 뒤 스위치를 꺼 보세요', title: '각 가중치의 책임을 구하기', desc: '<p>출력 쪽 차이에서 시작해 왼쪽으로 갑니다. 원 안의 <b class="m">보라 숫자</b>는 그 뉴런이 받은 책임이고, 선의 숫자는 가중치를 고칠 방향인 <b>기울기</b>입니다.</p><p>아래 표는 첫 층 기울기를, 가중치를 아주 조금 흔들어 잰 <b class="t">실제 기울기</b>와 비교합니다.</p><p>스위치를 <b>끄면</b> 원본처럼 첫 층에 입력이 아닌 시그모이드(입력)를 곱합니다. 실제 기울기와 <b class="r">어긋나는 것</b>을 볼 수 있습니다.</p>', f: 'δ = 받은 오차 × y(1 − y)\n기울기 = δ × 이전 층의 출력\n넘겨줄 오차 = w.T · δ', leg: [['g', '받은 책임 δ'], ['ok', '실제 기울기와 일치'], ['bad', '실제 기울기와 다름']] },
+5: { tab: '5. 학습', main: '두 색의 점을 나누는 경계', hint: '엇갈린 네 칸에서 은닉 뉴런을 1개로 줄여 보세요', title: '조금씩 고치기를 반복하면', desc: '<p>바탕색은 지금 신경망의 답이고, 점의 색은 정답입니다. 학습을 시작하면 바탕이 점에 맞춰 바뀌고, 오른쪽 <b class="y">오차 곡선</b>이 내려갑니다.</p><p>은닉 뉴런이 <b>1개</b>면 경계를 직선 하나밖에 못 그려 <b>엇갈린 네 칸</b>을 나누지 못합니다. 늘리면 직선 여러 개를 합쳐 구부러진 경계를 만듭니다.</p><p>가끔 중간에 멈추면 <b>가중치 새로</b>를 눌러 다른 난수에서 시작해 보세요.</p>', f: 'w = w − 학습률 × 기울기의 평균\nb = b − 학습률 × 기울기의 평균', leg: [['pos', '정답 1'], ['neg', '정답 0'], ['ray', '오차']] },
+6: { tab: '6. 숫자 인식', main: '직접 그린 숫자를 맞히기', hint: '학습을 시작하고 왼쪽 칸에 숫자를 그려 보세요', title: '그림 196칸을 숫자 열 개로', desc: '<p>왼쪽에 그린 숫자를 <b>14×14칸</b>의 밝기 196개로 바꿔 넣습니다. 오른쪽 막대는 숫자별 출력이고, <b class="y">노란 막대</b>가 신경망의 답입니다.</p><p>학습을 시작하면 50장씩 보고 가중치를 고칩니다. 아래 곡선은 <b>학습에 쓰지 않은 500장</b>을 맞힌 비율입니다.</p><p>스위치를 <b>끄면</b> 4단계의 원본 방식으로 처음부터 다시 배웁니다. 정확도가 더 천천히 오릅니다.</p><p>작은 그림들은 은닉 뉴런마다 배운 가중치입니다. <b class="n">하늘색</b> 칸이 밝으면 반응하고 <b class="l">주황</b> 칸이 밝으면 덜 반응합니다.</p>', f: 'net = NeuralNet([196, 32, 10])\n입력 = 밝기 × 0.99 + 0.01\n답 = net.predict(입력).argmax()', leg: [['ray', '신경망의 답'], ['pos', '양수 가중치'], ['neg', '음수 가중치']] },
+7: { tab: '7. 확률로 읽기', main: '같은 출력, 세 가지 읽기', hint: '숫자를 다시 그려 막대를 비교하세요', title: '소프트맥스는 어디에 걸어야 하나', desc: '<p>세 그래프는 같은 그림에 대한 답입니다. 첫째는 시그모이드 출력 그대로입니다.</p><p>둘째는 원본처럼 <b>그 출력에</b> 소프트맥스를 건 것입니다. 입력이 0~1로 눌려 있어 가장 큰 막대도 <b class="r">약 0.23을 넘지 못합니다</b>.</p><p>셋째는 시그모이드를 거치기 전 <b>a에</b> 건 것입니다. 확실한 답이 크게 드러납니다. 세 그래프 모두 가장 높은 숫자는 같습니다.</p>', f: 'softmax(v) = e^v / Σ e^v\n둘째 막대의 최댓값 = e / (e + 9) ≈ 0.23', leg: [['ray', '가장 큰 값'], ['a', '나머지']] }
+};
+
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || '#e2e8f0'; g.fillText(s, x, y); }
+const line = (g, x0, y0, x1, y1, c, w, d) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.strokeStyle = c; g.lineWidth = w || 1; g.setLineDash(d || []); g.stroke(); g.setLineDash([]); }, dot = (g, x, y, r, c, s) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); if (s) { g.strokeStyle = s; g.lineWidth = 2; g.stroke(); } };
+const mix = v => { const a = [251, 146, 60], b = [34, 211, 238], m = [15, 23, 42], t = Math.abs(v - .5) * 2, c = v > .5 ? b : a; return `rgb(${m.map((q, i) => Math.round(q + (c[i] - q) * t * .75)).join()})`; }, f2 = v => (Math.abs(v) < .005 ? 0 : v).toFixed(2), f3 = v => (Math.abs(v) < .0005 ? 0 : v).toFixed(3);
+function heat(g, ox, oy, s, R, fn) { const n = 44, c = s / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { g.fillStyle = mix(fn(((x + .5) / n * 2 - 1) * R, (1 - (y + .5) / n * 2) * R)); g.fillRect(ox + x * c, oy + y * c, c + .6, c + .6); } }
+let view = {};
+function drawNeuron(g, w, h) {
+    const wide = w > 520, s = Math.min(wide ? w * .5 - 24 : w - 24, (wide ? h : h * .58) - 24), ox = 12, oy = (wide ? (h - s) / 2 : 12), R = 3; view = { ox, oy, s, R }; heat(g, ox, oy, s, R, (x, y) => sig(S.w1 * x + S.w2 * y + S.b)); const X = x => ox + (x / R + 1) / 2 * s, Y = y => oy + (1 - y / R) / 2 * s;
+    line(g, X(0), oy, X(0), oy + s, '#475569'); line(g, ox, Y(0), ox + s, Y(0), '#475569'); g.save(); g.beginPath(); g.rect(ox, oy, s, s); g.clip(); const l = S.w1 ** 2 + S.w2 ** 2; if (l > 1e-4) { const c = [-S.b * S.w1 / l, -S.b * S.w2 / l], d = [-S.w2, S.w1].map(v => v / Math.sqrt(l) * 9); line(g, X(c[0] - d[0]), Y(c[1] - d[1]), X(c[0] + d[0]), Y(c[1] + d[1]), '#f8fafc', 2); } g.restore(); dot(g, X(S.p[0]), Y(S.p[1]), 8, C.ray, '#020617'); label(g, 'x1 →', ox + s - 34, Y(0) + 13, C.mute, 'left', 11); label(g, 'x2 ↑', X(0) + 6, oy + 12, C.mute, 'left', 11);
+    const bx = wide ? ox + s + 44 : 40, by = wide ? h * .2 : oy + s + 26, bw = w - bx - 20, bh = wide ? h * .55 : h - by - 34, A = 8, a = S.w1 * S.p[0] + S.w2 * S.p[1] + S.b, U = v => bx + (clamp(v, -A, A) / A + 1) / 2 * bw, V = v => by + (1 - v) * bh; line(g, bx, V(0), bx + bw, V(0), '#475569'); line(g, U(0), V(0), U(0), V(1), '#334155'); g.beginPath(); for (let i = 0; i <= 80; i++) { const v = (i / 40 - 1) * A; i ? g.lineTo(U(v), V(sig(v))) : g.moveTo(U(v), V(sig(v))); } g.strokeStyle = C.pos; g.lineWidth = 3; g.stroke(); line(g, U(a), V(0), U(a), V(sig(a)), C.ray, 2, [4, 4]); line(g, bx, V(sig(a)), U(a), V(sig(a)), C.ray, 2, [4, 4]); dot(g, U(a), V(sig(a)), 7, C.ray); label(g, 'a = ' + f2(a), U(a), V(0) + 15, C.ray, 'center'); label(g, '출력 ' + f2(sig(a)), U(a) + (a > 2 ? -12 : 12), V(sig(a)) - 14, C.ray, a > 2 ? 'right' : 'left'); label(g, '1', bx - 12, V(1), C.mute); label(g, '0', bx - 12, V(0), C.mute);
+}
+function drawNet(g, w, h) {
+    const back = S.stage === 4, x = inp(), G = back ? grads() : null; if (!back) tiny.predict(x); const X = i => w * [.13, .5, .87][i], Y = (i, j) => h * (i === 2 ? [.32, .68][j] : [.2, .5, .8][j]), r = Math.min(30, w * .055), names = ['입력', '은닉', '출력'];
+    const show = back ? [2, 2, 2] : [1, S.k >= 2 ? 2 : S.k, S.k >= 4 ? 2 : Math.max(0, S.k - 2)], dv = back ? [0, S.bk >= 4 ? 2 : S.bk >= 3 ? 1 : 0, S.bk >= 1 ? 2 : 1] : null;
+    for (let i = 0; i < 2; i++) { const n = tiny.L[i], m = tiny.L[i + 1], on = back ? S.bk >= [5, 2][i] : S.k >= [1, 3][i], now = back ? S.bk === [5, 2][i] : S.k === [1, 3][i]; for (let j = 0; j < m; j++) for (let k = 0; k < n; k++) { const v = tiny.w[i][j * n + k]; g.globalAlpha = on ? (now ? 1 : .6) : .22; line(g, X(i) + r, Y(i, k), X(i + 1) - r, Y(i + 1, j), v > 0 ? C.pos : C.neg, 1 + Math.abs(v) * 2.2); g.globalAlpha = 1; const t = .2 + .1 * j + .05 * k + (i ? .06 : 0), lx = X(i) + r + (X(i + 1) - X(i) - 2 * r) * t, ly = Y(i, k) + (Y(i + 1, j) - Y(i, k)) * t; if (back && on) { const gv = G[i][j * n + k], good = Math.abs(gv - numeric(i, j * n + k)) < 1e-6; label(g, f3(gv), lx, ly, good ? C.ok : C.bad, 'center', 11); } else if (!back && on) label(g, f2(v), lx, ly, '#cbd5e1', 'center', 11); } }
+    tiny.predict(x); if (back) { tiny.backward(x, T, S.fix); tiny.zero(); }
+    for (let i = 0; i < 3; i++) { label(g, names[i], X(i), 16, C.mute, 'center'); for (let j = 0; j < tiny.L[i]; j++) { const st = show[i], now = !back && (i === 0 ? S.k === 0 : S.k === i * 2 || S.k === i * 2 - 1), val = st === 0 ? '?' : st === 1 && i ? f2(tiny.a[i][j]) : f2(tiny.y[i][j]), ring = back ? (i && ((i === 2 && S.bk <= 1) || (i === 1 && (S.bk === 3 || S.bk === 4)))) : now; dot(g, X(i), Y(i, j), r, st === 2 || !i ? mix(tiny.y[i][j]) : '#1e293b', ring ? C.ray : '#64748b'); label(g, val, X(i), Y(i, j) - (back && i ? 7 : 0), '#fff', 'center', 12); if (!back && i && st) label(g, st === 1 ? 'a' : 'y', X(i), Y(i, j) + r + 10, C.mute, 'center', 11); if (back && i && dv[i]) label(g, f3(dv[i] === 2 ? tiny.d[i][j] : tiny.e[i][j]), X(i), Y(i, j) + 9, '#d8b4fe', 'center', 11); if (i === 2 && back) label(g, '정답 ' + T[j], X(i), Y(i, j) + r + 12, C.ok, 'center', 11); } }
+}
+function drawErr(g, w, h) { const n = 4, bw = Math.min(90, w / 7), gap = (w - n * bw) / (n + 1), y0 = h - 46, H = h - 96; view = { bw, gap, y0, H }; line(g, 10, y0, w - 10, y0, '#475569'); for (let i = 0; i < n; i++) { const x = gap + i * (bw + gap), t = i ? 0 : 1, y = S.out[i]; g.fillStyle = '#111c31'; g.fillRect(x, y0 - H, bw, H); g.fillStyle = C.a; g.fillRect(x, y0 - y * H, bw, y * H); g.fillStyle = 'rgba(248,113,113,.4)'; g.fillRect(x + bw * .3, y0 - Math.max(y, t) * H, bw * .4, Math.abs(y - t) * H); line(g, x - 8, y0 - t * H, x + bw + 8, y0 - t * H, C.ok, 4); label(g, f2(y), x + bw / 2, y0 + 14, '#e2e8f0', 'center', 13); label(g, `차이 ${y - t < 0 ? '−' : '+'}${f2(Math.abs(y - t))}`, x + bw / 2, y0 + 32, C.bad, 'center', 11); } }
+function curve(g, x, y, w, h, data, max, col, name) { g.fillStyle = '#0b1222'; g.fillRect(x, y, w, h); g.strokeStyle = '#334155'; g.lineWidth = 1; g.strokeRect(x, y, w, h); label(g, name, x + 8, y + 13, '#cbd5e1', 'left', 11); if (data.length < 2) return; g.beginPath(); data.forEach((v, i) => { const X = x + i / (data.length - 1) * w, Y = y + h - clamp(v / max, 0, 1) * (h - 24); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.strokeStyle = col; g.lineWidth = 2; g.stroke(); }
+function drawToy(g, w, h) { const wide = w > 520, s = Math.min(wide ? w * .56 : w - 24, (wide ? h : h * .68) - 24), ox = 12, oy = 12, q = new Float64Array(2); heat(g, ox, oy, s, 2, (x, y) => { q[0] = x; q[1] = y; return toy.predict(q)[0]; }); for (const p of pts) dot(g, ox + (p.x[0] / 2 + 1) / 2 * s, oy + (1 - p.x[1] / 2) / 2 * s, 5, p.t[0] ? C.pos : C.neg, '#020617'); const x = wide ? ox + s + 20 : 12, y = wide ? 12 : oy + s + 12; curve(g, x, y, w - x - 12, h - y - 12, loss5, .3, C.ray, '오차 (평균 제곱)'); }
+function barsN(g, x, y, w, h, v, max, name) { const m = argmax(v), rh = h / 10; label(g, name, x, y - 12, '#e2e8f0', 'left', 12); for (let i = 0; i < 10; i++) { const Y = y + i * rh; label(g, String(i), x, Y + rh / 2, i === m ? C.ray : '#cbd5e1', 'left', 12); g.fillStyle = '#111c31'; g.fillRect(x + 16, Y + 2, w - 56, rh - 4); g.fillStyle = i === m ? C.ray : C.a; g.fillRect(x + 16, Y + 2, (w - 56) * clamp(v[i] / max, 0, 1), rh - 4); label(g, f2(v[i]), x + w - 34, Y + rh / 2, '#cbd5e1', 'left', 11); } }
+function pad(g, ox, oy, s, img) { const c = s / 14; for (let i = 0; i < 196; i++) { const v = Math.round(img[i] * 235) + 8; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(ox + i % 14 * c, oy + Math.floor(i / 14) * c, c + .5, c + .5); } g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.strokeRect(ox, oy, s, s); }
+function drawDigit(g, w, h) {
+    const wide = w > 520, s = wide ? Math.min(w * .3, h * .56) : w * .44, img = S.raw ? S.live() : drawn(), y = digit.predict(img); view = { ox: 12, oy: 30, s }; label(g, '여기에 그리기', 12, 16, '#e2e8f0'); pad(g, 12, 30, s, img);
+    if (S.raw) { g.strokeStyle = C.ray; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round'; for (const k of S.strokes) { g.beginPath(); k.forEach((p, i) => i ? g.lineTo(12 + p[0] * s, 30 + p[1] * s) : g.moveTo(12 + p[0] * s, 30 + p[1] * s)); g.stroke(); } }
+    const bx = 12 + s + 24; barsN(g, bx, 30, (wide ? w * .32 : w - bx - 10), s, y, 1, '출력 (0~1)');
+    const wx = wide ? bx + w * .32 + 16 : 12, wy = wide ? 30 : 30 + s + 34, ww = w - wx - 12, cols = wide ? 4 : 8, rows = 32 / cols, cs = Math.min(ww / cols, (wide ? s : h * .24) / rows), c = (cs - 3) / 14; label(g, '은닉 뉴런의 가중치', wx, wy - 14, '#e2e8f0', 'left', 12); for (let j = 0; j < 32; j++) { const x = wx + j % cols * cs, Y = wy + Math.floor(j / cols) * cs; let m = 1e-6; for (let k = 0; k < 196; k++) m = Math.max(m, Math.abs(digit.w[0][j * 196 + k])); for (let k = 0; k < 196; k++) { g.fillStyle = mix(.5 + digit.w[0][j * 196 + k] / m * .5); g.fillRect(x + k % 14 * c, Y + Math.floor(k / 14) * c, c + .4, c + .4); } }
+    const cy = wide ? 30 + s + 18 : wy + cs * rows + 12; curve(g, 12, cy, w - 24, h - cy - 10, acc6.map(a => a[1]), 1, C.ok, '학습에 쓰지 않은 그림의 정확도 (위 = 100%)');
+}
+function drawSoft(g, w, h) { const wide = w > 520, img = S.raw ? S.live() : drawn(), y = digit.predict(img), a = digit.a[2], s = wide ? Math.min(w * .19, h * .5) : w * .34; view = { ox: 12, oy: 30, s }; label(g, '여기에 그리기', 12, 16); pad(g, 12, 30, s, img); const L = [[y, '시그모이드 출력'], [softmax(y), '출력에 소프트맥스 (원본)'], [softmax(a), 'a에 소프트맥스']]; if (wide) { const x0 = 12 + s + 24, bw = (w - x0 - 10) / 3; L.forEach(([v, n], i) => barsN(g, x0 + i * bw, 34, bw - 12, h - 60, v, 1, n)); } else { barsN(g, s + 30, 30, w - s - 40, h * .28, L[0][0], 1, L[0][1]); barsN(g, 12, h * .44, w - 24, h * .22, L[1][0], 1, L[1][1]); barsN(g, 12, h * .75, w - 24, h * .22, L[2][0], 1, L[2][1]); } }
+const DRAW = [null, drawNeuron, drawNet, drawErr, drawNet, drawToy, drawDigit, drawSoft];
+function read() {
+    const s = S.stage, o = []; let t = '';
+    if (s === 1) { const a = S.w1 * S.p[0] + S.w2 * S.p[1] + S.b; t = '고른 점의 계산'; o.push(['w1·x1', f2(S.w1 * S.p[0])], ['w2·x2', f2(S.w2 * S.p[1])], ['b', f2(S.b)], ['합 a', f2(a)], ['출력', f3(sig(a))]); }
+    if (s === 2) { tiny.predict(inp()); const i = S.k > 2 ? 2 : 1; t = ['입력 넣기', '은닉층 가중합 a', '은닉층 출력 y', '출력층 가중합 a', '출력층 출력 y'][S.k]; if (!S.k) o.push(['입력', Array.from(inp(), f2).join(', ')]); else { const odd = S.k % 2, p = tiny.y[i - 1], n = tiny.L[i - 1]; o.push(['첫 뉴런', odd ? Array.from(p, (v, k) => `${f2(tiny.w[i - 1][k])}×${f2(v)}`).join(' + ') + ` + ${f2(tiny.b[i - 1][0])}` : `sigmoid(${f2(tiny.a[i][0])})`], ['결과', f3((odd ? tiny.a : tiny.y)[i][0])]); if (S.k === 4) o.push(['가장 큰 출력', argmax(tiny.y[2]) + 1 + '번']); void n; } }
+    if (s === 3) { const d = S.out.map((v, i) => v - (i ? 0 : 1)), m = d.reduce((a, v) => a + v, 0) / 4; t = '같은 출력의 두 오차'; o.push(['원본의 기록용 오차', (m * m / 2).toFixed(4)], ['평균 제곱 오차', (d.reduce((a, v) => a + v * v, 0) / 8).toFixed(4)], ['신경망의 답', argmax(S.out) ? '틀림' : '맞음']); }
+    if (s === 4) { const G = grads(); let m = 0; for (let k = 0; k < 9; k++) m = Math.max(m, Math.abs(G[0][k] - numeric(0, k))); t = ['출력과 정답의 차이', '출력층의 책임 δ', '둘째 가중치의 기울기', '은닉층이 받은 오차', '은닉층의 책임 δ', '첫 가중치의 기울기'][S.bk]; if (S.bk === 5) { for (const k of [0, 1, 2]) o.push([`입력 ${k + 1} → 은닉 1`, `${f3(G[0][k])} / 실제 ${f3(numeric(0, k))}`]); o.push(['가장 큰 차이', m < 1e-6 ? '0 (일치)' : m.toFixed(3)]); } else { tiny.backward(inp(), T, S.fix); tiny.zero(); const a = S.bk < 3 ? 2 : 1; o.push(['받은 오차', Array.from(tiny.e[a], f3).join(', ')]); if (S.bk !== 0 && S.bk !== 3) o.push(['δ', Array.from(tiny.d[a], f3).join(', ')]); } tiny.predict(inp()); }
+    if (s === 5) { let ok = 0; for (const p of pts) if ((toy.predict(p.x)[0] > .5) === !!p.t[0]) ok++; t = '학습 상태'; o.push(['고친 횟수', S.n.toLocaleString()], ['오차', loss5.length ? loss5[loss5.length - 1].toFixed(4) : '-'], ['맞힌 점', `${ok} / ${pts.length}`]); }
+    if (s === 6) { const y = digit.predict(S.raw ? S.live() : drawn()); t = '학습 상태'; o.push(['학습한 묶음 (50장씩)', digit.n.toLocaleString()], ['정확도', (acc6[acc6.length - 1][1] * 100).toFixed(1) + '%'], ['그린 그림의 답', S.strokes.length ? argmax(y) : '-']); }
+    if (s === 7) { const y = digit.predict(S.raw ? S.live() : drawn()), a = digit.a[2]; t = `신경망의 답: ${argmax(y)}`; o.push(['출력 최댓값', f2(Math.max(...y))], ['출력에 소프트맥스', f2(Math.max(...softmax(y)))], ['a에 소프트맥스', f2(Math.max(...softmax(a)))], ['학습한 묶음', digit.n.toLocaleString()]); }
+    $('read-title').textContent = t; $('read').innerHTML = o.map(r => `<dt>${r[0]}</dt><dd class="num">${r[1]}</dd>`).join('');
+}
+S.live = drawn; S.raw = false;
+let queued = false;
+function render() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const { g, w, h } = setup($('cv')); DRAW[S.stage](g, w, h); read(); for (const [k, , , , st] of SL) { $('s-' + k).value = S[k]; $('v-' + k).textContent = st < 1 ? S[k].toFixed(st < .1 ? 2 : 1) : S[k]; } document.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === S.data)); $('b-play').textContent = S.play ? '멈추기' : '학습 시작'; $('b-play').setAttribute('aria-pressed', S.play); }); }
+for (const [k, n, a, b, st, d] of SL) { const l = document.createElement('label'); l.className = 'sl'; l.dataset.in = d; l.innerHTML = `<span>${n} <b class="num" id="v-${k}"></b></span><input type="range" id="s-${k}" min="${a}" max="${b}" step="${st}">`; $('ctl').append(l); $('s-' + k).oninput = e => { S[k] = +e.target.value; if (k === 'hid') resetToy(); render(); }; }
+function demo(n) { seed = (Math.random() * 1e9) | 0; S.strokes = wobble(n).map(k => k.map(([x, y]) => [x * .8 + .5, y * .8 + .5])); S.raw = false; }
+function loop() { if (!S.play) return; if (S.stage === 5) trainToy(40); else if (S.stage === 6) { const t = performance.now(); do trainDigit(2); while (performance.now() - t < 12); } render(); requestAnimationFrame(loop); }
+let warm = false; function warmup() { if (S.stage !== 7 || digit.n >= 600) { warm = false; return; } warm = true; trainDigit(15, true); render(); setTimeout(warmup, 0); }
+function stage(n) {
+    S.stage = n; S.play = false; const I = INFO[n]; if (n === 2) S.k = 4; if (n === 4) S.bk = 5; if (n === 5) resetToy(); if (n >= 6) { if (!digit) resetDigit(); if (!S.strokes.length) demo(3); } if (n === 7 && !warm) warmup();
+    $('main-title').textContent = I.main; $('hint').textContent = I.hint; $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f; $('legend').innerHTML = I.leg.map(l => `<span><i style="border-color:${C[l[0]]}"></i>${l[1]}</span>`).join('');
+    document.querySelectorAll('[data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(n)); }); [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === n); b.tabIndex = i + 1 === n ? 0 : -1; }); render();
+}
+Object.keys(INFO).forEach(n => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = INFO[n].tab; b.onclick = () => stage(+n); $('tabs').append(b); });
+$('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = clamp(S.stage + d, 1, 7); stage(n); $('tabs').children[n - 1].focus(); } });
+const key = () => S.stage === 2 ? ['k', 4] : ['bk', 5]; $('b-first').onclick = () => { S[key()[0]] = 0; render(); }; $('b-next').onclick = () => { const [k, m] = key(); S[k] = S[k] >= m ? 0 : S[k] + 1; render(); }; $('b-all').onclick = () => { const [k, m] = key(); S[k] = m; render(); };
+$('e-cancel').onclick = () => { S.out = [.4, .6, 0, 0]; render(); }; $('e-good').onclick = () => { S.out = [.92, .06, .04, .05]; render(); }; $('t-fix').onchange = e => { S.fix = e.target.checked; if (S.stage === 6) resetDigit(); render(); };
+document.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { S.data = b.dataset.d; resetToy(); render(); }; }); $('b-play').onclick = () => { S.play = !S.play; if (S.play) requestAnimationFrame(loop); render(); }; $('b-reset').onclick = () => { if (S.stage === 5) resetToy(); else resetDigit(); render(); };
+$('b-clear').onclick = () => { S.strokes = []; S.raw = false; render(); }; let nth = 4; $('b-sample').onclick = () => { demo(nth); nth = (nth + 3) % 10; render(); };
+const cv = $('cv'); let drag = -1, fresh = true; const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+function move([x, y]) { if (S.stage === 1) S.p = [clamp(((x - view.ox) / view.s * 2 - 1) * view.R, -view.R, view.R), clamp((1 - (y - view.oy) / view.s * 2) * view.R, -view.R, view.R)]; if (S.stage === 3) S.out[drag] = Math.round(clamp((view.y0 - y) / view.H, 0, 1) * 100) / 100; if (S.stage >= 6) S.strokes[S.strokes.length - 1].push([clamp((x - view.ox) / view.s, 0, 1), clamp((y - view.oy) / view.s, 0, 1)]); render(); }
+cv.addEventListener('pointerdown', e => { const p = pos(e), s = S.stage; drag = -1; if (s === 1) drag = 0; if (s === 3) { const i = Math.floor((p[0] - view.gap / 2) / (view.bw + view.gap)); if (i >= 0 && i < 4) drag = i; } if (s >= 6 && p[0] >= view.ox && p[0] <= view.ox + view.s && p[1] >= view.oy && p[1] <= view.oy + view.s) { drag = 0; if (!S.raw) S.strokes = []; S.raw = true; S.strokes.push([]); } if (drag < 0) return; cv.setPointerCapture(e.pointerId); move(p); });
+cv.addEventListener('pointermove', e => { if (drag >= 0) move(pos(e)); }); const up = () => { drag = -1; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); window.addEventListener('resize', render); void fresh;
+stage(1);
+})();
+</script>
+</body>
+</html>

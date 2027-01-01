@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPU 파이프라인 단계별 시뮬레이터: 정점에서 픽셀까지</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#desc b.k { color: #60a5fa; }
+dd { overflow-wrap: anywhere; }
+#read { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
+#wrap-main { padding-bottom: 56%; }
+#wrap-main[data-s="2"], #wrap-main[data-s="3"], #wrap-main[data-s="8"] { padding-bottom: 44%; }
+#wrap-main[data-s="4"] { padding-bottom: 48%; }
+@media (max-width: 620px) { #wrap-main, #wrap-main[data-s] { padding-bottom: 125%; } #wrap-main[data-s="5"], #wrap-main[data-s="6"], #wrap-main[data-s="7"] { padding-bottom: 62%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>GPU 파이프라인: 정점이 화면의 픽셀이 되기까지</h1>
+        <p>그리기 명령 하나가 GPU 안에서 거치는 길을 따라가고, 중요한 지점을 단계마다 직접 조작합니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="GPU 파이프라인 단계 그림"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel"><h3>조작</h3><div class="ctl">
+            <div class="btns" data-in="1 2 3 8"><button id="b-first">처음부터</button><button id="b-next">+1 단계</button><button id="b-all">끝까지</button></div>
+            <label class="tg" data-in="1"><span>테셀레이션 사용</span><input type="checkbox" id="t-tess"></label>
+            <label class="tg" data-in="1"><span>지오메트리 셰이더 사용</span><input type="checkbox" id="t-geo"></label>
+            <label class="sl" data-in="2"><span>정점 스레드 <b class="num" id="v-a"></b></span><input type="range" id="a" min="8" max="96" step="8"></label>
+            <label class="sl" data-in="2"><span>픽셀 스레드 <b class="num" id="v-b"></b></span><input type="range" id="b" min="8" max="96" step="8"></label>
+            <div class="btns" data-in="3"><button id="c-all">모두 참</button><button id="c-half">반반</button><button id="c-one">하나만 참</button></div>
+            <label class="sl" data-in="3"><span>참일 때 명령 수 <b class="num" id="v-ia"></b></span><input type="range" id="ia" min="1" max="8" step="1"></label>
+            <label class="tg" data-in="4"><span>기다리는 동안 다른 워프 실행</span><input type="checkbox" id="t-sw" checked></label>
+            <label class="sl" data-in="4"><span>들고 있는 워프 수 <b class="num" id="v-wn"></b></span><input type="range" id="wn" min="1" max="16" step="1"></label>
+            <label class="sl" data-in="4"><span>메모리 대기 시간 <b class="num" id="v-lat"></b></span><input type="range" id="lat" min="0" max="40" step="2"></label>
+            <label class="sl" data-in="5"><span>최대 분할 수 <b class="num" id="v-mf"></b></span><input type="range" id="mf" min="1" max="16" step="1"></label>
+            <label class="tg" data-in="5"><span>도메인 셰이더에서 높이 적용</span><input type="checkbox" id="t-dom" checked></label>
+            <div class="btns" data-in="6 7"><button id="p-big">큰 삼각형</button><button id="p-small">작은 삼각형</button><button id="p-thin">얇은 삼각형</button></div>
+            <label class="tg" data-in="7"><span>앞에 먼저 그려진 벽</span><input type="checkbox" id="t-occ" checked></label>
+            <div class="btns" data-in="7"><button id="b-flip">정점 순서 뒤집기</button></div>
+            <label class="tg" data-in="8"><span>가까운 주황부터 그리기</span><input type="checkbox" id="t-near" checked></label>
+            <label class="tg" data-in="8"><span>깊이 검사</span><input type="checkbox" id="t-depth" checked></label>
+            <label class="tg" data-in="8"><span>반투명 블렌딩</span><input type="checkbox" id="t-blend"></label>
+        </div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <details class="panel">
+        <summary>원문 요약</summary>
+        <div class="tbl"><table>
+            <thead><tr><th>절</th><th>내용</th></tr></thead>
+            <tbody>
+                <tr><td>1. 코어가 모두 하지 않음</td><td>코어는 셰이더 계산만 합니다. 작업 분배, 테셀레이션, 래스터화, 깊이 검사, 화면에 쓰기는 전용 회로가 맡습니다. → 1단계</td></tr>
+                <tr><td>2. 동시에 도는 파이프라인</td><td>스트리밍 멀티프로세서(SM)가 여럿이면 정점 셰이더와 픽셀 셰이더를 동시에 처리할 수 있습니다. → 2단계</td></tr>
+                <tr><td>3.2~3.5 명령과 데이터</td><td>앱의 요청을 드라이버가 명령 버퍼에 모아 보내고, GPU가 명령을 읽어 필요한 데이터를 복사합니다. 이미 VRAM에 있는 텍스처는 다시 복사하지 않습니다.</td></tr>
+                <tr><td>3.7 셰이더 실행</td><td>스레드를 32개씩 묶은 워프가 같은 명령을 함께 실행합니다. 메모리를 기다리는 워프는 준비된 워프와 교체합니다. → 3·4단계</td></tr>
+                <tr><td>3.8~3.14 도형</td><td>정점 셰이더 다음에 선택적으로 테셀레이션과 지오메트리 셰이더가 도형을 더 만듭니다. → 5단계</td></tr>
+                <tr><td>3.15~3.17 화면에 놓기</td><td>화면 좌표로 바꾸고 잘라낸 뒤, 화면 구역을 나눠 맡은 래스터라이저들이 2×2 픽셀 단위로 덮인 곳을 찾습니다. → 6·7단계</td></tr>
+                <tr><td>3.18~3.19 칠하고 쓰기</td><td>픽셀 셰이더가 색을 계산하고, ROP가 블렌딩해 프레임 버퍼에 씁니다. → 8단계</td></tr>
+            </tbody></table></div>
+        <p>원문은 2015년 글이며 NVIDIA Fermi·Maxwell 구조를 기준으로 단순화한 설명입니다. 워프 크기, 코어 수, 단계 구성은 GPU마다 다릅니다. 이 문서의 시간과 개수도 원리를 보기 위한 모형이며 실제 성능 값이 아닙니다.</p>
+        <p>2단계 그림은 원문처럼 SM 하나가 한 번에 한 셰이더만 처리한다고 가정합니다. 실제 SM은 여러 워프를 들고 있으며, 이 점은 4단계에서 다룹니다.</p>
+    </details>
+    <p class="src">정리한 글: <a href="https://simonschreibt.de/gat/renderhell-book2/" target="_blank" rel="noopener noreferrer">Simon Trümpler, Render Hell – Book II (2015)</a> · 함께 확인한 자료: <a href="https://developer.nvidia.com/content/life-triangle-nvidias-logical-pipeline" target="_blank" rel="noopener noreferrer">Christoph Kubisch, Life of a triangle</a> · <a href="./agents/gpu_pipeline.md">렌더러 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const C = { cpu: '#94a3b8', hw: '#fb923c', core: '#22d3ee', a: '#22d3ee', b: '#f472b6', on: '#22d3ee', off: '#334155', ray: '#facc15', wait: '#f87171', ready: '#64748b', gen: '#4ade80', help: '#a78bfa', cut: '#f87171', r0: '#22d3ee', r1: '#4ade80', r2: '#a78bfa', r3: '#fb923c', near: '#fb923c', far: '#60a5fa', mesh: '#94a3b8' };
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), v = (x, y) => ({ x, y });
+const S = { stage: 1, step: 0, tess: false, geo: false, a: 40, b: 40, tick: 0, cond: [], ia: 3, pc: 0, sw: true, wn: 6, lat: 20, mf: 8, dom: true, cam: v(1.6, 4.3), tri6: null, tri7: null, occ: true, near: true, depth: true, blend: false, k: 2 };
+const T6 = { big: [v(1.5, 7.8), v(7, -3.4), v(21.5, 6.5)], small: [v(4.1, 4.9), v(4.5, 4.2), v(4.9, 4.8)], thin: [v(1, 1.2), v(1.3, .9), v(15, 7.6)] };
+const T7 = { big: [v(3, 15.5), v(13, 1.5), v(29, 13)], small: [v(21.3, 6.2), v(22.9, 6.4), v(22.1, 7.8)], thin: [v(2.2, 14.6), v(2.6, 13.6), v(30, 4.1)] };
+const copy = t => t.map(p => v(p.x, p.y)); S.tri6 = copy(T6.big); S.tri7 = copy(T7.big);
+const setCond = m => { S.cond = Array.from({ length: 32 }, (_, i) => m === 'all' ? true : m === 'one' ? i === 13 : i % 8 < 4); }; setCond('half');
+
+// ---- 1단계: 파이프라인 순서
+const STEPS = [
+    { n: '앱', w: 'cpu', d: '무엇을 그릴지 드라이버에 요청', o: '그리기 요청', z: 'cmd' },
+    { n: '드라이버', w: 'cpu', d: '요청을 명령 버퍼에 모아 한꺼번에 보냄', o: '명령 버퍼', z: 'cmd' },
+    { n: '명령 읽기', w: 'hw', d: 'GPU가 명령을 하나씩 꺼냄', o: 'GPU 내부 명령', z: 'cmd' },
+    { n: '데이터 복사', w: 'hw', d: 'VRAM에 없는 정점과 텍스처를 복사', o: '정점 목록', z: 'list' },
+    { n: '작업 분배', w: 'hw', d: '정점마다 스레드를 만들어 SM에 나눔', o: '스레드 묶음', z: 'list' },
+    { n: '정점 가져오기', w: 'hw', d: '필요한 정점을 코어 가까운 캐시에 올림', o: '캐시에 있는 정점', z: 'vert' },
+    { n: '정점 셰이더', w: 'core', d: '정점을 하나씩 옮기고 속성을 계산', o: '옮겨진 정점', z: 'moved' },
+    { n: '헐 셰이더', w: 'core', opt: 'tess', d: '조각마다 몇 번 나눌지 계산', o: '분할 수', z: 'factor' },
+    { n: '테셀레이터', w: 'hw', opt: 'tess', d: '정한 수만큼 나눠 새 정점을 만듦', o: '새 정점의 좌표', z: 'split' },
+    { n: '도메인 셰이더', w: 'core', opt: 'tess', d: '새 정점의 최종 위치를 계산', o: '최종 정점', z: 'dom' },
+    { n: '삼각형 조립', w: 'hw', d: '정점을 세 개씩 이어 삼각형을 만듦', o: '삼각형', z: 'tri' },
+    { n: '지오메트리 셰이더', w: 'core', opt: 'geo', d: '도형을 고치거나 몇 개 더 만듦', o: '바뀐 도형', z: 'geo' },
+    { n: '화면 변환 클리핑', w: 'hw', d: '화면 좌표로 바꾸고 범위 밖을 자름', o: '화면 위 삼각형', z: 'screen' },
+    { n: '래스터화', w: 'hw', d: '덮인 픽셀을 2×2씩 찾고 가려진 타일을 버림', o: '프래그먼트', z: 'frag' },
+    { n: '픽셀 셰이더', w: 'core', d: '프래그먼트마다 색을 계산', o: '색이 정해진 픽셀', z: 'shade' },
+    { n: 'ROP', w: 'hw', d: '깊이 검사와 블렌딩 후 프레임 버퍼에 씀', o: '화면의 픽셀', z: 'fb' }
+];
+const steps = () => STEPS.filter(s => !s.opt || S[s.opt]);
+const WHO = { cpu: 'CPU', hw: 'GPU 전용 회로', core: 'GPU 코어 (셰이더)' };
+
+// ---- 2단계: SM 수에 따른 실행
+function simSM(sizes) {
+    const left = { A: S.a, B: S.b }, out = [];
+    while (left.A + left.B > 0) out.push(sizes.map((n, i) => { const p = sizes.length > 1 && i ? ['B', 'A'] : ['A', 'B'], k = left[p[0]] > 0 ? p[0] : p[1], c = Math.min(n, left[k]); left[k] -= c; return { k, c }; }));
+    return out;
+}
+// ---- 3단계: 락스텝
+function program() {
+    const all = S.cond.map(() => true), t = S.cond, f = t.map(q => !q), P = [{ s: '색 = 텍스처 읽기', m: all }, { s: 'if (밝음)', m: all }];
+    for (let i = 0; i < S.ia; i++) P.push({ s: '  참 쪽 명령 ' + (i + 1), m: t, side: 'A', skip: !t.some(Boolean) });
+    for (let i = 0; i < 2; i++) P.push({ s: '  거짓 쪽 명령 ' + (i + 1), m: f, side: 'B', skip: !f.some(Boolean) });
+    P.push({ s: '결과 쓰기', m: all }); return P;
+}
+// ---- 4단계: 워프 교체. 계산 4 → 대기 → 계산 4 → 대기 → 계산 4
+function simStall() {
+    const n = S.wn, seq = [4, 4, 4], rows = Array.from({ length: n }, () => []), W = rows.map(() => ({ p: 0, left: seq[0], until: 0, done: false })); let t = 0, cur = 0;
+    while (W.some(w => !w.done) && t < 5000) {
+        const ready = i => !W[i].done && W[i].until <= t; let run = -1;
+        if (S.sw) { if (ready(cur)) run = cur; else for (let k = 1; k <= n; k++) if (ready((cur + k) % n)) { run = (cur + k) % n; break; } }
+        else { while (cur < n && W[cur].done) cur++; if (cur < n && ready(cur)) run = cur; }
+        for (let i = 0; i < n; i++) rows[i].push(W[i].done ? '' : i === run ? 'c' : W[i].until > t ? 'w' : 'r');
+        if (run >= 0) { cur = run; const w = W[run]; if (--w.left === 0) { w.p++; if (w.p >= seq.length) w.done = true; else { w.left = seq[w.p]; w.until = t + 1 + S.lat; } } } t++;
+    }
+    return { rows, t, busy: n * 12 / t };
+}
+// ---- 5단계
+const PATCH = 6, hgt = x => .62 * Math.sin(x * 1.5) + .3 * Math.sin(x * 4.1 + 1) + .12 * Math.sin(x * 9.3);
+function tess() {
+    const out = []; for (let i = 0; i < PATCH; i++) { const x0 = .8 + i * 1.75, x1 = x0 + 1.75, d = Math.hypot((x0 + x1) / 2 - S.cam.x, 1.4 - S.cam.y), f = clamp(Math.round(S.mf * 3 / d), 1, S.mf); out.push({ x0, x1, d, f }); } return out;
+}
+// ---- 6·7단계 공용 도형 함수
+function clipPoly(p, x0, y0, x1, y1) {
+    const cut = (q, f) => { const o = []; q.forEach((a, i) => { const b = q[(i + 1) % q.length], da = f(a), db = f(b); if (da >= 0) o.push(a); if ((da > 0 && db < 0) || (da < 0 && db > 0)) { const t = da / (da - db); o.push(v(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)); } }); return o; };
+    return [a => a.x - x0, a => x1 - a.x, a => a.y - y0, a => y1 - a.y].reduce((q, f) => q.length ? cut(q, f) : q, p);
+}
+const area = p => { let s = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; s += a.x * b.y - a.y * b.x; }); return s / 2; };
+const GB = [-4, -2.5, 20, 11.5];
+function split() {
+    const c = clipPoly(S.tri6, ...GB), cnt = [0, 0, 0, 0], tiles = []; let bb = null;
+    if (c.length > 2) { const X = c.map(p => p.x), Y = c.map(p => p.y); bb = [Math.max(0, Math.min(...X)), Math.max(0, Math.min(...Y)), Math.min(16, Math.max(...X)), Math.min(9, Math.max(...Y))]; if (bb[0] >= bb[2] || bb[1] >= bb[3]) bb = null; }
+    if (bb) for (let y = Math.floor(bb[1]); y < Math.ceil(bb[3]); y++) for (let x = Math.floor(bb[0]); x < Math.ceil(bb[2]); x++) { const q = clipPoly(c, x, y, x + 1, y + 1), hit = q.length > 2 && Math.abs(area(q)) > 1e-4, o = x % 2 + (y % 2) * 2; tiles.push({ x, y, o, hit }); if (hit) cnt[o]++; }
+    const sent = [0, 1, 2, 3].filter(o => tiles.some(t => t.o === o)); return { c, bb, tiles, cnt, sent, clipped: S.tri6.some(p => p.x < GB[0] || p.x > GB[2] || p.y < GB[1] || p.y > GB[3]) };
+}
+const inside = (t, x, y) => { const s = (a, b) => (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x), a = s(t[0], t[1]), b = s(t[1], t[2]), c = s(t[2], t[0]); return (a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0); };
+const OCC = [6, 3, 19, 13], GW = 32, GH = 18;
+function raster() {
+    const px = new Uint8Array(GW * GH), back = area(S.tri7) < 0, r = { px, back, cover: 0, help: 0, late: 0, cull: 0, quads: 0 }; if (back) return r;
+    for (let y = 0; y < GH; y += 2) for (let x = 0; x < GW; x += 2) {
+        const q = [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]], cov = q.map(([a, b]) => inside(S.tri7, a + .5, b + .5)); if (!cov.some(Boolean)) continue;
+        const tx = x >> 2 << 2, ty = y >> 2 << 2, hid = S.occ && tx >= OCC[0] && ty >= OCC[1] && tx + 4 <= OCC[2] && ty + 4 <= OCC[3];
+        if (hid) { q.forEach(([a, b], i) => { if (cov[i]) { px[b * GW + a] = 4; r.cull++; } }); continue; } r.quads++;
+        q.forEach(([a, b], i) => { const behind = S.occ && a >= OCC[0] && a < OCC[2] && b >= OCC[1] && b < OCC[3]; if (!cov[i]) { px[b * GW + a] = 2; r.help++; } else if (behind) { px[b * GW + a] = 3; r.late++; } else { px[b * GW + a] = 1; r.cover++; } });
+    } return r;
+}
+// ---- 8단계
+const RW = 24, RH = 15, RT = { near: { t: [v(1.5, 13.5), v(8, 1), v(16.5, 12)], z: .3, c: [251, 146, 60] }, far: { t: [v(3.5, 4), v(22.5, 2), v(17, 14.3)], z: .7, c: [96, 165, 250] } }, BG = [15, 23, 42];
+function rop(order, k, depth, blend, write = true) {
+    const col = Array.from({ length: RW * RH }, () => BG.slice()), z = new Float32Array(RW * RH).fill(1), r = { col, z, wrote: 0, drop: 0, mix: 0 };
+    order.slice(0, k).forEach(n => { const q = RT[n]; for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { if (!inside(q.t, x + .5, y + .5)) continue; const i = y * RW + x; if (depth && q.z >= z[i]) { r.drop++; continue; } if (blend) { r.mix++; col[i] = col[i].map((c, j) => c * .45 + q.c[j] * .55); } else col[i] = q.c.slice(); if (write) z[i] = q.z; r.wrote++; } }); return r;
+}
+
+const INFO = {
+1: { tab: '1. 전체 흐름', main: '그리기 명령이 지나가는 길', hint: '+1 단계를 눌러 따라가 보세요', title: '코어가 하는 일은 일부뿐', desc: '<p>위쪽 상자는 작업 순서이고, 아래 그림은 그 단계가 끝났을 때의 <b>데이터 모습</b>입니다.</p><p><b class="n">하늘색 상자</b>만 코어가 셰이더로 계산합니다. <b class="l">주황 상자</b>는 정해진 일만 하는 전용 회로, <b class="o">회색 상자</b>는 CPU가 맡습니다.</p><p>스위치를 켜면 도형을 더 만드는 <b>선택 단계</b>가 길 중간에 끼어듭니다.</p>', f: '', leg: [['cpu', 'CPU'], ['hw', 'GPU 전용 회로'], ['core', 'GPU 코어 (셰이더)']] },
+2: { tab: '2. SM과 코어', main: '코어 32개를 묶는 두 방법', hint: '정점과 픽셀 수를 바꾸고 한 단계씩 실행해 보세요', title: 'SM을 나누면 두 셰이더가 함께 돈다', desc: '<p>작은 네모는 코어입니다. <b class="n">하늘색</b>은 정점 셰이더, <b class="s">분홍</b>은 픽셀 셰이더를 계산 중이고, <b class="o">어두운 네모</b>는 쉬는 코어입니다.</p><p>스트리밍 멀티프로세서(SM) 하나는 같은 셰이더의 일만 나눠 줄 수 있습니다. 위 그림은 정점이 끝나야 픽셀을 시작하고, 남는 코어를 쓰지 못합니다.</p><p>아래처럼 SM을 둘로 나누면 <b>두 색이 같은 시간에</b> 켜집니다. 오른쪽 띠가 짧을수록 빨리 끝난 것입니다.</p>', f: 'SM 하나의 한 단계 = 같은 셰이더의 스레드 최대 (코어 수)개', leg: [['a', '정점 셰이더'], ['b', '픽셀 셰이더'], ['off', '쉬는 코어']] },
+3: { tab: '3. 워프와 IF문', main: '워프 하나: 스레드 32개', hint: '네모를 눌러 스레드별 조건을 바꿔 보세요', title: '32개가 같은 명령을 함께 실행', desc: '<p>왼쪽은 셰이더 명령이고, <b class="y">노란 줄</b>이 지금 실행하는 명령입니다. 오른쪽 32칸이 그 명령을 <b>동시에</b> 실행합니다.</p><p>IF문에서 조건이 갈리면 <b class="n">하늘색</b> 스레드가 한쪽을 실행하는 동안 <b class="o">어두운</b> 스레드는 기다립니다. 그다음 역할이 바뀝니다.</p><p><b>모두 참</b>을 누르면 거짓 쪽 명령을 통째로 건너뜁니다. <b>하나만 참</b>이어도 참 쪽 명령은 전부 실행합니다.</p>', f: '실행한 명령 = 공통 + (참이 있으면 참 쪽) + (거짓이 있으면 거짓 쪽)', leg: [['ray', '지금 실행하는 명령'], ['on', '일하는 스레드'], ['off', '기다리는 스레드']] },
+4: { tab: '4. 메모리 대기', main: '워프별 시간표', hint: '스위치를 끄고 전체 시간을 비교해 보세요', title: '기다리는 워프를 다른 워프로 바꾸기', desc: '<p>가로는 시간, 한 줄은 워프 하나입니다. <b class="n">하늘색</b>은 코어에서 계산하는 시간, <b class="r">빨간 줄무늬</b>는 텍스처 같은 메모리를 기다리는 시간입니다.</p><p>스위치를 <b>켜면</b> 한 워프가 기다리는 동안 다른 워프의 하늘색이 그 시간을 채웁니다. <b>끄면</b> 코어도 함께 놉니다.</p><p>대기 시간이 길수록 더 많은 워프를 들고 있어야 맨 아래 <b class="y">노란 띠</b>가 꽉 찹니다.</p>', f: '코어 사용률 = 계산한 시간 / 전체 시간', leg: [['on', '계산'], ['wait', '메모리 대기'], ['ready', '차례를 기다림'], ['ray', '코어가 일한 시간']] },
+5: { tab: '5. 테셀레이션', main: '지형을 옆에서 본 단면', hint: '카메라를 끌어 가까운 조각을 바꿔 보세요', title: '가까운 곳만 잘게 나누기', desc: '<p><b class="o">회색 점</b>은 메모리에서 읽은 원래 정점이고, <b class="t">초록 점</b>은 GPU가 만든 정점입니다. 조각 아래 숫자가 분할 수입니다.</p><p>헐 셰이더가 카메라와의 거리로 <b>분할 수</b>를 정하고, 테셀레이터가 나누고, 도메인 셰이더가 새 점을 <b>높이만큼</b> 옮깁니다.</p><p>높이 적용을 끄면 점은 늘어도 모양은 평평합니다. 나누기만 해서는 표면이 달라지지 않습니다.</p>', f: '분할 수 = clamp(최대 분할 × 3 / 거리, 1, 최대 분할)\n새 위치 = 조각 위의 점 + 높이', leg: [['mesh', '읽은 정점'], ['gen', '만든 정점'], ['ray', '카메라']] },
+6: { tab: '6. 화면 나눠 맡기', main: '화면 구역과 래스터라이저 네 개', hint: '삼각형 꼭짓점을 끌어 보세요', title: '큰 삼각형은 여럿이 함께 칠한다', desc: '<p>화면 타일의 네 가지 색은 그 칸을 <b>맡은 래스터라이저</b>입니다. 삼각형을 감싼 <b class="y">노란 상자</b>에 자기 타일이 있는 래스터라이저만 삼각형을 받습니다.</p><p>큰 삼각형은 네 개가 나눠 처리합니다. <b>작은 삼각형</b>을 누르면 하나만 일하는 것을 볼 수 있습니다.</p><p>화면을 조금 벗어난 삼각형은 그대로 두고, <b class="r">빨간 점선</b>(가드 밴드)까지 넘어간 부분만 실제로 잘라냅니다. 실제 가드 밴드는 이 그림보다 훨씬 큽니다.</p>', f: '받는 래스터라이저 = 경계 상자 안의 타일을 맡은 것', leg: [['r0', '래스터 1'], ['r1', '래스터 2'], ['r2', '래스터 3'], ['r3', '래스터 4'], ['ray', '경계 상자'], ['cut', '가드 밴드', 1]] },
+7: { tab: '7. 2×2 픽셀 묶음', main: '픽셀 격자 확대', hint: '얇은 삼각형을 눌러 보라색 비율을 보세요', title: '픽셀은 항상 네 개씩 계산된다', desc: '<p><b class="t">초록</b>은 삼각형이 덮은 픽셀입니다. 래스터라이저는 2×2씩 넘기므로, 덮이지 않은 <b class="m">보라 픽셀</b>도 함께 계산한 뒤 버립니다. 옆 픽셀과의 차이로 텍스처 밉을 고르려면 네 개가 모두 필요합니다.</p><p><b class="o">회색</b>은 벽에 완전히 가려진 4×4 타일이라 셰이더를 실행하기 전에 버린 픽셀입니다. 타일이 일부만 가려지면 <b class="l">주황</b>처럼 이 검사를 통과하고, 뒤의 깊이 검사에서 걸러집니다.</p><p>정점 순서를 뒤집으면 뒷면이 되어 삼각형 전체가 사라집니다.</p>', f: '실행한 스레드 = 걸친 2×2 묶음 × 4\n워프 수 = ceil(묶음 / 8)', leg: [['gen', '덮인 픽셀'], ['help', '버려질 보조 픽셀'], ['hw', '뒤늦게 가려질 픽셀'], ['ready', '미리 버린 픽셀'], ['mesh', '앞에 있는 벽', 1]] },
+8: { tab: '8. 화면에 쓰기', main: '프레임 버퍼와 깊이 버퍼', hint: '순서, 깊이 검사, 블렌딩을 바꿔 보세요', title: 'ROP가 순서를 지키며 기록', desc: '<p>왼쪽은 화면 색, 오른쪽은 깊이 버퍼입니다. 깊이는 <b>검을수록 가깝습니다</b>. <b class="l">주황</b>이 가깝고 <b class="k">파랑</b>이 멉니다.</p><p><b>깊이 검사를 켜면</b> 어떤 순서로 그려도 주황이 앞에 보입니다. 끄면 나중에 그린 쪽이 덮습니다.</p><p><b>반투명</b>은 다릅니다. 주황을 먼저 쓰면 깊이 검사가 뒤의 파랑을 버려 비쳐 보이지 않습니다. 먼 것부터 그려야 <b class="r">틀린 픽셀</b>이 0이 됩니다.</p>', f: '불투명: 색 = 새 색\n반투명: 색 = 새 색 × 0.55 + 기존 색 × 0.45', leg: [['near', '가까운 삼각형'], ['far', '먼 삼각형'], ['cut', '정답과 다른 픽셀']] }
+};
+
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || '#e2e8f0'; g.fillText(s, x, y); }
+const poly = (g, p, fill, stroke, lw, dash) => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.setLineDash(dash || []); g.strokeStyle = stroke; g.lineWidth = lw || 1.5; g.stroke(); g.setLineDash([]); } };
+const dot = (g, x, y, r, c) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); };
+const rect = (g, x, y, w, h, fill, stroke, lw) => { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1; g.strokeRect(x, y, w, h); } };
+let view = {};
+
+function drawFlow(g, w, h) {
+    const L = steps(), cols = w > 620 ? 6 : w > 430 ? 4 : 3, rows = Math.ceil(L.length / cols), gx = 14, gy = 14, bw = (w - 20 - gx * (cols - 1)) / cols, top = 12, zone = h * (w > 620 ? .58 : .62), bh = Math.min(52, (zone - gy * (rows - 1)) / rows); S.step = clamp(S.step, 0, L.length - 1);
+    const at = i => { const r = Math.floor(i / cols), c = r % 2 ? cols - 1 - i % cols : i % cols; return [10 + c * (bw + gx), top + r * (bh + gy)]; };
+    g.strokeStyle = '#475569'; g.lineWidth = 2; L.forEach((s, i) => { if (!i) return; const [a, b] = at(i - 1), [x, y] = at(i); g.beginPath(); if (b === y) { g.moveTo(x > a ? a + bw : a, y + bh / 2); g.lineTo(x > a ? x : x + bw, y + bh / 2); } else { g.moveTo(x + bw / 2, b + bh); g.lineTo(x + bw / 2, y); } g.stroke(); });
+    L.forEach((s, i) => { const [x, y] = at(i), on = i === S.step, past = i < S.step; g.globalAlpha = on ? 1 : past ? .85 : .4; rect(g, x, y, bw, bh, on ? '#1e293b' : '#0b1222', C[s.w], on ? 3 : 1.5); const parts = s.n.split(' '), two = parts.length > 1, lines = two ? [parts.slice(0, -1).join(' '), parts[parts.length - 1]] : [s.n]; lines.forEach((t, j) => label(g, t, x + bw / 2, y + bh / 2 + (two ? (j - .5) * 15 : 0), on ? '#fff' : '#cbd5e1', 'center')); g.globalAlpha = 1; });
+    const y0 = top + rows * (bh + gy) + 2, hh = h - y0 - 8, s = L[S.step], k = Math.min(hh / 10, w / 30), ox = w / 2, oy = y0 + hh / 2; rect(g, 10, y0, w - 20, hh, '#030817', '#1e293b'); label(g, s.o, 20, y0 + 15, C[s.w]);
+    const P = [v(-4.2, 3), v(-.6, -3.6), v(5, 2.2)], M = s.z === 'vert' ? P.map(p => v(p.x * .8 - 1.5, p.y * .8 + .4)) : P, X = p => v(ox + p.x * k, oy + p.y * k + 4), pix = (size, fn) => { for (let y = -4; y < 4; y += size) for (let x = -5; x < 6; x += size) if (inside(P, x + size / 2, y + size / 2)) fn(x, y); };
+    if (s.z === 'cmd') ['파이프라인 선택', '텍스처 지정', '그리기: 정점 3개'].slice(0, S.step === 0 ? 1 : 3).forEach((t, i) => { const a = S.step === 0 ? ['이 메시를 그려 줘'][0] : t; rect(g, ox - 75, oy - 30 + i * 24, 150, 20, '#1e293b', C[s.w]); label(g, a, ox, oy - 20 + i * 24, '#e2e8f0', 'center', 11); });
+    if (s.z === 'list') P.forEach((p, i) => { rect(g, ox - 105 + i * 72, oy - 12, 64, 26, '#1e293b', '#64748b'); label(g, '정점 ' + i, ox - 73 + i * 72, oy + 1, '#e2e8f0', 'center', 11); });
+    if (s.z === 'vert' || s.z === 'moved') { if (s.z === 'moved') P.forEach(p => { const a = X(v(p.x * .8 - 1.5, p.y * .8 + .4)), b = X(p); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.strokeStyle = '#a78bfa'; g.lineWidth = 2; g.stroke(); dot(g, a.x, a.y, 3, '#475569'); }); M.map(X).forEach(p => dot(g, p.x, p.y, 6, C.core)); }
+    const mid = (a, b) => v((a.x + b.x) / 2, (a.y + b.y) / 2), E = [mid(P[0], P[1]), mid(P[1], P[2]), mid(P[2], P[0])], bump = E.map((p, i) => v(p.x + [-.9, .9, .1][i], p.y + [-.7, -.7, .8][i]));
+    if (s.z === 'factor') { poly(g, P.map(X), 'rgba(34,211,238,.08)', '#475569', 1.5, [4, 4]); E.map(X).forEach(p => label(g, '2', p.x, p.y, C.ray, 'center', 14)); }
+    if (s.z === 'split' || s.z === 'dom') { const e = s.z === 'dom' ? bump : E, T = [[P[0], e[0], e[2]], [e[0], P[1], e[1]], [e[2], e[1], P[2]], [e[0], e[1], e[2]]]; T.forEach(t => poly(g, t.map(X), 'rgba(34,211,238,.08)', '#64748b')); P.map(X).forEach(p => dot(g, p.x, p.y, 5, C.mesh)); e.map(X).forEach(p => dot(g, p.x, p.y, 5, C.gen)); }
+    const body = S.tess ? [P[0], bump[0], P[1], bump[1], P[2], bump[2]] : P;
+    if (s.z === 'tri') poly(g, body.map(X), 'rgba(34,211,238,.15)', C.core, 2.5);
+    if (s.z === 'geo') { poly(g, body.map(X), 'rgba(34,211,238,.15)', C.core, 2.5); poly(g, [v(6, -1), v(8, -3), v(8.6, 0)].map(X), 'rgba(74,222,128,.2)', C.gen, 2.5); }
+    if (s.z === 'screen') { rect(g, ox - 7 * k, oy - 4.2 * k + 4, 11 * k, 8.6 * k, '#0f172a', '#64748b', 2); const a = clipPoly(body, -7, -4.2, 4, 4.4); poly(g, body.map(X), null, '#64748b', 1, [3, 3]); poly(g, a.map(X), 'rgba(34,211,238,.25)', C.core, 2.5); }
+    if (['frag', 'shade', 'fb'].includes(s.z)) { if (s.z === 'fb') rect(g, ox - 7 * k, oy - 4.4 * k + 4, 14 * k, 8.8 * k, '#1e3a5f', '#64748b', 2); pix(.5, (x, y) => { const p = X(v(x, y)), t = (y + 4) / 8; rect(g, p.x, p.y, k * .5 - (s.z === 'fb' ? 0 : 1), k * .5 - (s.z === 'fb' ? 0 : 1), s.z === 'frag' ? '#64748b' : `rgb(${250 - t * 90},${170 - t * 90},${80 + t * 60})`); }); }
+}
+function drawSM(g, w, h) {
+    const wide = w > 560, CF = [['SM 1개 · 코어 32개', [32]], ['SM 2개 · 코어 16개씩', [16, 16]]], ph = h / 2, tmax = Math.max(...CF.map(c => simSM(c[1]).length));
+    CF.forEach(([name, sizes], q) => {
+        const sim = simSM(sizes), y0 = q * ph, now = sim[Math.min(S.tick, sim.length) - 1], done = S.tick >= sim.length, gw = wide ? w * .46 : w - 24, cs = Math.min((gw - 20) / 17.2, (wide ? ph - 70 : ph * .32) / 2.4); label(g, name, 12, y0 + 18, '#e2e8f0');
+        label(g, done ? `${sim.length}단계 만에 끝` : S.tick ? `${S.tick}단계 실행 중` : '시작 전', wide ? gw - 4 : w - 12, y0 + 18, done ? C.gen : '#94a3b8', 'right', 11);
+        let ox = 12; sizes.forEach((n, i) => { const c = n / 2, W = c * cs, job = now && S.tick <= sim.length ? now[i] : null; rect(g, ox, y0 + 34, W + 6, cs * 2 + 6, '#0b1222', '#475569'); for (let j = 0; j < n; j++) { const a = job && j < job.c; rect(g, ox + 4 + (j % c) * cs, y0 + 38 + Math.floor(j / c) * cs, cs - 2, cs - 2, a ? (job.k === 'A' ? C.a : C.b) : '#1e293b'); } ox += W + 12; });
+        const tx = wide ? gw + 20 : 12, ty = wide ? y0 + 34 : y0 + 52 + cs * 2, tw = w - tx - 14, rh = Math.min(26, (y0 + ph - ty - 24) / sizes.length), cw = Math.min(60, tw / tmax);
+        sizes.forEach((n, i) => sim.forEach((t, j) => { const a = t[i], x = tx + j * cw, y = ty + i * rh; rect(g, x, y, cw - 2, rh - 3, '#1e293b'); g.globalAlpha = j < S.tick ? 1 : .3; if (a.c) rect(g, x, y, (cw - 2) * a.c / n, rh - 3, a.k === 'A' ? C.a : C.b); g.globalAlpha = 1; })); label(g, '시간 →', tx, ty + sizes.length * rh + 9, '#94a3b8', 'left', 11);
+        if (!q) { g.strokeStyle = '#1e293b'; g.beginPath(); g.moveTo(0, ph); g.lineTo(w, ph); g.stroke(); }
+    });
+}
+function drawWarp(g, w, h) {
+    const P = program(), wide = w > 560, lw = wide ? w * .36 : w - 20, lh = Math.min(24, (wide ? h - 30 : h * .5) / P.length), run = P.filter(p => !p.skip), cur = run[Math.min(S.pc, run.length - 1)];
+    P.forEach((p, i) => { const y = 14 + i * lh, on = p === cur, past = run.indexOf(p) >= 0 && run.indexOf(p) < S.pc; if (on) rect(g, 10, y, lw, lh - 2, 'rgba(250,204,21,.16)', C.ray); label(g, p.s + (p.skip ? '  (건너뜀)' : ''), 20, y + lh / 2 - 1, p.skip ? '#475569' : on ? C.ray : past ? '#94a3b8' : '#cbd5e1', 'left', 12); });
+    const ox = wide ? lw + 36 : 12, oy = wide ? 20 : 26 + P.length * lh, cs = Math.min((w - ox - 12) / 8, (h - oy - 28) / 4); view = { ox, oy, cs };
+    for (let i = 0; i < 32; i++) { const x = ox + i % 8 * cs, y = oy + (i >> 3) * cs, a = cur.m[i]; rect(g, x + 2, y + 2, cs - 4, cs - 4, a ? '#0e7490' : '#151f33', a ? C.on : '#334155', a ? 2 : 1); label(g, S.cond[i] ? '참' : '거짓', x + cs / 2, y + cs / 2, a ? '#fff' : '#64748b', 'center', Math.min(12, cs * .32)); }
+    label(g, `일하는 스레드 ${cur.m.filter(Boolean).length} / 32`, ox + 2, oy + cs * 4 + 14, C.on, 'left');
+}
+function drawStall(g, w, h) {
+    const r = simStall(), ox = 62, tw = w - ox - 14, n = r.rows.length, rh = Math.min(30, (h - 60) / n), X = t => ox + t / r.t * tw;
+    const seg = (row, y, hh, map) => { let s = 0; for (let t = 1; t <= row.length; t++) if (t === row.length || row[t] !== row[s]) { const c = map(row[s]); if (c) { rect(g, X(s), y, Math.max(1, X(t) - X(s) - (row[s] === 'c' ? .5 : 0)), hh, c); if (row[s] === 'w') { g.save(); g.beginPath(); g.rect(X(s), y, X(t) - X(s), hh); g.clip(); g.strokeStyle = C.wait; g.lineWidth = 1.4; for (let x = X(s) - hh; x < X(t); x += 7) { g.beginPath(); g.moveTo(x, y + hh); g.lineTo(x + hh, y); g.stroke(); } g.restore(); } } s = t; } };
+    r.rows.forEach((row, i) => { const y = 14 + i * rh; label(g, '워프 ' + (i + 1), 10, y + rh / 2 - 2, '#cbd5e1', 'left', 11); seg(row, y, rh - 5, k => k === 'c' ? C.on : k === 'w' ? 'rgba(248,113,113,.14)' : k === 'r' ? '#334155' : null); });
+    const y = 22 + n * rh, busy = Array.from({ length: r.t }, (_, t) => r.rows.some(q => q[t] === 'c') ? 'c' : ''); label(g, '코어', 10, y + 9, C.ray, 'left', 11); rect(g, ox, y, tw, 18, '#151f33'); seg(busy, y, 18, k => k ? C.ray : null);
+}
+function drawTess(g, w, h) {
+    const k = w / 12, base = h * .74, X = x => x * k, Y = y => base - (y - 1.4) * k, T = tess(); view = { k, base }; g.fillStyle = '#0b1526';
+    const pts = []; T.forEach((p, i) => { for (let j = i ? 1 : 0; j <= p.f; j++) { const x = p.x0 + (p.x1 - p.x0) * j / p.f; pts.push({ x, y: 1.4 + (S.dom ? hgt(x) : 0), own: j === 0 || j === p.f }); } });
+    const s = pts.map(p => v(X(p.x), Y(p.y))); poly(g, [...s, v(s[s.length - 1].x, h), v(s[0].x, h)], '#12233a'); g.beginPath(); s.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.strokeStyle = '#7dd3fc'; g.lineWidth = 2; g.stroke();
+    pts.forEach((p, i) => dot(g, s[i].x, s[i].y, p.own ? 5 : 3.4, p.own ? C.mesh : C.gen));
+    T.forEach(p => { g.strokeStyle = 'rgba(250,204,21,.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(S.cam.x), Y(S.cam.y)); g.lineTo(X((p.x0 + p.x1) / 2), Y(1.4)); g.stroke(); label(g, String(p.f), X((p.x0 + p.x1) / 2), h - 16, '#e2e8f0', 'center', 14); [p.x0, p.x1].forEach(x => { g.beginPath(); g.moveTo(X(x), h - 26); g.lineTo(X(x), h - 6); g.strokeStyle = '#475569'; g.stroke(); }); });
+    dot(g, X(S.cam.x), Y(S.cam.y), 9, C.ray); label(g, '카메라', X(S.cam.x), Y(S.cam.y) - 18, C.ray, 'center');
+}
+function drawSplit(g, w, h) {
+    const k = Math.min(w / 28, h / 17), ox = (w - 28 * k) / 2 + 6 * k, oy = (h - 17 * k) / 2 + 4 * k, X = p => v(ox + p.x * k, oy + p.y * k), r = split(), R = [C.r0, C.r1, C.r2, C.r3]; view = { k, ox, oy };
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 16; x++) { g.globalAlpha = .2; rect(g, ox + x * k + .5, oy + y * k + .5, k - 1, k - 1, R[x % 2 + (y % 2) * 2]); } g.globalAlpha = 1; r.tiles.forEach(t => { if (t.hit) { g.globalAlpha = .85; rect(g, ox + t.x * k + 1, oy + t.y * k + 1, k - 2, k - 2, R[t.o]); g.globalAlpha = 1; } });
+    rect(g, ox, oy, 16 * k, 9 * k, null, '#e2e8f0', 2); label(g, '화면', ox + 6, oy - 11, '#e2e8f0', 'left', 11); g.setLineDash([6, 5]); rect(g, ox + GB[0] * k, oy + GB[1] * k, (GB[2] - GB[0]) * k, (GB[3] - GB[1]) * k, null, C.cut, 1.5); g.setLineDash([]); label(g, '가드 밴드', ox + GB[0] * k + 6, oy + GB[3] * k - 10, C.cut, 'left', 11);
+    poly(g, S.tri6.map(X), 'rgba(248,113,113,.18)', C.cut, 1.5, [4, 3]); if (r.c.length > 2) poly(g, r.c.map(X), 'rgba(2,6,23,.25)', '#f8fafc', 2.5); if (r.bb) { const b = r.bb; rect(g, ox + b[0] * k, oy + b[1] * k, (b[2] - b[0]) * k, (b[3] - b[1]) * k, null, C.ray, 2); } S.tri6.map(X).forEach(p => { dot(g, p.x, p.y, 7, '#f8fafc'); });
+}
+function drawRaster(g, w, h) {
+    const k = Math.min(w / GW, h / GH), ox = (w - GW * k) / 2, oy = (h - GH * k) / 2, X = p => v(ox + p.x * k, oy + p.y * k), r = raster(), col = [null, '#22a55b', C.help, C.hw, '#475569']; view = { k, ox, oy };
+    rect(g, ox, oy, GW * k, GH * k, '#07101f'); for (let i = 0; i < GW * GH; i++) { const x = ox + i % GW * k, y = oy + Math.floor(i / GW) * k; if (r.px[i]) rect(g, x + .5, y + .5, k - 1, k - 1, col[r.px[i]]); }
+    g.lineWidth = 1; for (let x = 0; x <= GW; x += 2) { g.strokeStyle = x % 4 ? '#1b2a42' : '#33475f'; g.beginPath(); g.moveTo(ox + x * k, oy); g.lineTo(ox + x * k, oy + GH * k); g.stroke(); } for (let y = 0; y <= GH; y += 2) { g.strokeStyle = y % 4 ? '#1b2a42' : '#33475f'; g.beginPath(); g.moveTo(ox, oy + y * k); g.lineTo(ox + GW * k, oy + y * k); g.stroke(); }
+    if (S.occ) { g.setLineDash([7, 4]); rect(g, ox + OCC[0] * k, oy + OCC[1] * k, (OCC[2] - OCC[0]) * k, (OCC[3] - OCC[1]) * k, 'rgba(148,163,184,.12)', '#cbd5e1', 2); g.setLineDash([]); label(g, '앞에 있는 벽', ox + OCC[0] * k + 6, oy + OCC[1] * k + 11, '#e2e8f0', 'left', 11); }
+    poly(g, S.tri7.map(X), null, r.back ? C.cut : '#f8fafc', 2, r.back ? [5, 4] : null); S.tri7.map(X).forEach((p, i) => { dot(g, p.x, p.y, 8, r.back ? C.cut : '#f8fafc'); g.font = '700 10px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#020617'; g.fillText(i, p.x, p.y + .5); }); if (r.back) label(g, '뒷면이라 버림', ox + GW * k / 2, oy + GH * k / 2, C.cut, 'center', 16);
+}
+const ropOrder = () => S.near ? ['near', 'far'] : ['far', 'near'];
+const ropTruth = () => S.blend ? rop(['far', 'near'], 2, false, true) : rop(['near', 'far'], 2, true, false);
+function ropDiff(r) { const t = ropTruth(); return r.col.map((c, i) => c.some((q, j) => Math.abs(q - t.col[i][j]) > 1)); }
+function drawRop(g, w, h) {
+    const wide = w > 520, pw = wide ? w / 2 : w, ph = wide ? h : h / 2, k = Math.min((pw - 20) / RW, (ph - 42) / RH), r = rop(ropOrder(), S.k, S.depth, S.blend), bad = S.k === 2 ? ropDiff(r) : null;
+    [['프레임 버퍼 (색)', 0], ['깊이 버퍼', 1]].forEach(([name, q]) => { const ox = (wide ? q * pw : 0) + (pw - RW * k) / 2, oy = (wide ? 0 : q * ph) + 30 + (ph - 42 - RH * k) / 2; label(g, name, ox, oy - 13, '#e2e8f0'); for (let i = 0; i < RW * RH; i++) { const x = ox + i % RW * k, y = oy + Math.floor(i / RW) * k, z = Math.round(r.z[i] * 255); rect(g, x, y, k + .4, k + .4, q ? `rgb(${z},${z},${z})` : `rgb(${r.col[i].map(Math.round).join()})`); if (!q && bad && bad[i]) { g.strokeStyle = C.cut; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + k - 2, y + k - 2); g.stroke(); } } rect(g, ox, oy, RW * k, RH * k, null, '#64748b'); });
+}
+const DRAW = [null, drawFlow, drawSM, drawWarp, drawStall, drawTess, drawSplit, drawRaster, drawRop];
+const pct = q => Math.round(q * 100) + '%';
+function read() {
+    const s = S.stage, R = []; let t = '';
+    if (s === 1) { const q = steps()[S.step]; t = `${S.step + 1} / ${steps().length} · ${q.n}`; R.push(['담당', WHO[q.w]], ['하는 일', q.d], ['코어가 하는 단계', steps().filter(x => x.w === 'core').length + '개']); }
+    if (s === 2) { t = '같은 일을 끝낼 때까지'; [['SM 1개', [32]], ['SM 2개', [16, 16]]].forEach(([n, z]) => { const q = simSM(z); R.push([n, `${q.length}단계, 사용률 ${pct((S.a + S.b) / (q.length * 32))}`]); }); }
+    if (s === 3) { const q = program().filter(p => !p.skip), n = q.reduce((a, p) => a + p.m.filter(Boolean).length, 0), c = S.cond.filter(Boolean).length; t = '워프 전체 비용'; R.push(['조건', `참 ${c} / 거짓 ${32 - c}`], ['실행한 명령', q.length + '개'], ['코어 사용률', pct(n / (q.length * 32))], ['지금', `${Math.min(S.pc + 1, q.length)}번째 명령`]); }
+    if (s === 4) { const q = simStall(); t = '시간표 결과'; R.push(['전체 시간', q.t + ' 박자'], ['워프 하나당', (q.t / S.wn).toFixed(1) + ' 박자'], ['코어 사용률', pct(q.busy)]); }
+    if (s === 5) { const n = tess().reduce((a, p) => a + p.f - 1, 0); t = '정점 수'; R.push(['메모리에서 읽음', PATCH + 1 + '개'], ['GPU가 만듦', n + '개'], ['그리는 선분', tess().reduce((a, p) => a + p.f, 0) + '개']); }
+    if (s === 6) { const q = split(); t = '래스터라이저별 처리 타일'; q.cnt.forEach((n, i) => R.push(['래스터 ' + (i + 1), n ? n + '개' : q.sent.includes(i) ? '받았지만 0개' : '쉼'])); R.push(['가드 밴드에서 잘림', q.clipped ? '예' : '아니요']); }
+    if (s === 7) { const q = raster(), n = q.quads * 4; t = '픽셀 셰이더 실행량'; R.push(['화면에 남을 픽셀', q.cover], ['실행한 스레드', n], ['보조 픽셀 비율', n ? pct(q.help / n) : '-'], ['워프 수', Math.ceil(q.quads / 8)], ['실행 전에 버린 픽셀', q.cull]); }
+    if (s === 8) { const q = rop(ropOrder(), S.k, S.depth, S.blend); t = `삼각형 ${S.k}개 기록`; R.push(['쓴 픽셀', q.wrote], ['깊이 검사로 버림', q.drop], ['정답과 다른 픽셀', S.k === 2 ? ropDiff(q).filter(Boolean).length : '-']); }
+    $('read-title').textContent = t; $('read').innerHTML = R.map(r => `<dt>${r[0]}</dt><dd class="num">${r[1]}</dd>`).join('');
+}
+function labels() { $('v-a').textContent = S.a; $('v-b').textContent = S.b; $('v-ia').textContent = S.ia; $('v-wn').textContent = S.wn; $('v-lat').textContent = S.lat + ' 박자'; $('v-mf').textContent = S.mf; for (const k of ['a', 'b', 'ia', 'wn', 'lat', 'mf']) $(k).value = S[k]; }
+let queued = false;
+function render() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const { g, w, h } = setup($('cv')); DRAW[S.stage](g, w, h); read(); labels(); }); }
+function stage(n) {
+    S.stage = n; const I = INFO[n]; if (n === 1) S.step = 0; if (n === 2) S.tick = 1; if (n === 3) S.pc = 2; if (n === 8) S.k = 2;
+    $('main-title').textContent = I.main; $('hint').textContent = I.hint; $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f; $('formula').hidden = !I.f;
+    $('legend').innerHTML = I.leg.map(l => `<span><i class="${l[2] ? 'dash' : ''}" style="border-color:${C[l[0]]}"></i>${l[1]}</span>`).join('');
+    document.querySelectorAll('[data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(n)); }); $('wrap-main').dataset.s = n;
+    [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === n); b.tabIndex = i + 1 === n ? 0 : -1; }); render();
+}
+Object.keys(INFO).forEach(n => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = INFO[n].tab; b.onclick = () => stage(+n); $('tabs').append(b); });
+$('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = clamp(S.stage + d, 1, 8); stage(n); $('tabs').children[n - 1].focus(); } });
+const KEY = { 1: ['step', 0, () => steps().length - 1], 2: ['tick', 0, () => Math.max(simSM([32]).length, simSM([16, 16]).length)], 3: ['pc', 0, () => program().filter(p => !p.skip).length - 1], 8: ['k', 0, () => 2] };
+$('b-first').onclick = () => { const k = KEY[S.stage]; S[k[0]] = k[1]; render(); }; $('b-next').onclick = () => { const k = KEY[S.stage], m = k[2](); S[k[0]] = S[k[0]] >= m ? k[1] : S[k[0]] + 1; render(); }; $('b-all').onclick = () => { const k = KEY[S.stage]; S[k[0]] = k[2](); render(); };
+for (const k of ['a', 'b', 'ia', 'wn', 'lat', 'mf']) $(k).oninput = e => { S[k] = +e.target.value; render(); };
+for (const [id, k] of [['t-tess', 'tess'], ['t-geo', 'geo'], ['t-sw', 'sw'], ['t-dom', 'dom'], ['t-occ', 'occ'], ['t-near', 'near'], ['t-depth', 'depth'], ['t-blend', 'blend']]) $(id).onchange = e => { const cur = S.stage === 1 && steps()[S.step]; S[k] = e.target.checked; if (cur) S.step = Math.max(0, steps().indexOf(cur)); render(); };
+$('c-all').onclick = () => { setCond('all'); S.pc = Math.min(S.pc, 2); render(); }; $('c-half').onclick = () => { setCond('half'); render(); }; $('c-one').onclick = () => { setCond('one'); render(); };
+for (const k of ['big', 'small', 'thin']) $('p-' + k).onclick = () => { if (S.stage === 6) S.tri6 = copy(T6[k]); else S.tri7 = copy(T7[k]); render(); }; $('b-flip').onclick = () => { const t = S.tri7; [t[1], t[2]] = [t[2], t[1]]; render(); };
+const cv = $('cv'); let drag = -1;
+const pos = e => { const r = cv.getBoundingClientRect(); return v(e.clientX - r.left, e.clientY - r.top); };
+function grab(p) {
+    if (S.stage === 3) { const x = Math.floor((p.x - view.ox) / view.cs), y = Math.floor((p.y - view.oy) / view.cs); if (x >= 0 && x < 8 && y >= 0 && y < 4) { S.cond[y * 8 + x] = !S.cond[y * 8 + x]; S.pc = Math.min(S.pc, program().filter(q => !q.skip).length - 1); render(); } return -1; }
+    if (S.stage === 5) return 9; if (S.stage !== 6 && S.stage !== 7) return -1; const t = S.stage === 6 ? S.tri6 : S.tri7; let b = -1, d = 30; t.forEach((q, i) => { const e = Math.hypot(view.ox + q.x * view.k - p.x, view.oy + q.y * view.k - p.y); if (e < d) { d = e; b = i; } }); return b;
+}
+function move(p) { if (S.stage === 5) S.cam = v(clamp(p.x / view.k, .4, 11.6), clamp((view.base - p.y) / view.k + 1.4, 2.9, 4.9)); else { const t = S.stage === 6 ? S.tri6 : S.tri7, x = (p.x - view.ox) / view.k, y = (p.y - view.oy) / view.k; t[drag] = S.stage === 6 ? v(clamp(x, -5.9, 21.9), clamp(y, -3.9, 12.9)) : v(clamp(x, 0, GW), clamp(y, 0, GH)); } }
+cv.addEventListener('pointerdown', e => { const p = pos(e); drag = grab(p); if (drag < 0) return; cv.setPointerCapture(e.pointerId); move(p); render(); }); cv.addEventListener('pointermove', e => { if (drag >= 0) { move(pos(e)); render(); } });
+cv.addEventListener('pointerup', () => { drag = -1; }); cv.addEventListener('pointercancel', () => { drag = -1; }); window.addEventListener('resize', render);
+stage(1);
+})();
+</script>
+</body>
+</html>

@@ -589,6 +589,87 @@
                     </li>
                 </ul>
             </section>
+            <section class="topic" data-topic="basics" style="--c: #f87171" aria-labelledby="t-basics">
+                <div class="topic-head">
+                    <h2 id="t-basics">기초 원리</h2>
+                    <p>여러 기법의 바탕이 되는 하드웨어와 수학</p>
+                </div>
+                <ul class="post-list">
+                    <li data-id="gpu_pipeline" data-short="GPU 파이프라인"
+                        data-keywords="render hell graphics pipeline 렌더링 파이프라인 warp 워프 SM 코어 rasterizer 래스터화 ROP 테셀레이션 tessellation quad overdraw 최적화 드로우콜 블렌딩">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./gpu_pipeline.html">
+                                <div class="post-top">
+                                    <span class="post-title">GPU 파이프라인: 정점에서 픽셀까지</span>
+                                    <span class="post-file">gpu_pipeline.html</span>
+                                </div>
+                                <p class="post-desc">그리기 명령이 GPU 안에서 거치는 단계와, 코어·워프·래스터라이저·ROP가 일을 나누는 방식</p>
+                                <p class="post-when"><b>이럴 때</b> 셰이더나 메시가 왜 느린지 이해하고 줄일 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">깊이 버퍼</span>
+                                    <span class="tag">셰이더 배우기</span>
+                                    <span class="tag">GPU 구조</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/gpu_pipeline.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                    <li data-id="quaternion_rotation" data-short="쿼터니언"
+                        data-keywords="quaternion euler 오일러 짐벌락 gimbal lock slerp nlerp 복소수 회전 행렬 rotation 보간 수학 math">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./quaternion_rotation.html">
+                                <div class="post-top">
+                                    <span class="post-title">쿼터니언 회전</span>
+                                    <span class="post-file">quaternion_rotation.html</span>
+                                </div>
+                                <p class="post-desc">오일러 각의 짐벌락에서 시작해 반각, 샌드위치 곱, 합성, Slerp로 이어지는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 물체나 카메라의 회전을 저장하고, 합치고, 부드럽게 이을 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">행렬 계산</span>
+                                    <span class="tag">Unity</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/quaternion_rotation.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                    <li data-id="neural_network" data-short="신경망"
+                        data-keywords="neural network backpropagation 역전파 딥러닝 deep learning numpy mnist 시그모이드 sigmoid softmax 소프트맥스 경사 하강 gradient descent 숫자 인식 머신러닝">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./neural_network.html">
+                                <div class="post-top">
+                                    <span class="post-title">신경망과 역전파</span>
+                                    <span class="post-file">neural_network.html</span>
+                                </div>
+                                <p class="post-desc">뉴런 하나의 계산부터 역전파로 가중치를 고쳐 직접 그린 숫자를 맞히기까지의 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 라이브러리 없이 신경망이 배우는 원리를 확인할 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">행렬 계산</span>
+                                    <span class="tag">NumPy</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/neural_network.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+            </section>
             <!-- 참고 링크: 외부 사이트. 새 링크는 이 <ul>에 <li>를 추가하세요. 형식은 AGENTS.md 3.2절 참고 -->
             <section class="topic" data-topic="links" style="--c: #cbd5e1" aria-labelledby="t-links">
                 <div class="topic-head">
