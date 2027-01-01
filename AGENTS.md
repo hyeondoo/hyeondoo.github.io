@@ -8,7 +8,7 @@
 
 ## 1. 저장소 구조 및 문서의 이중 역할
 
-- `index.html`: 메인 문서 목차 페이지
+- `index.html`: 메인 문서 목차 페이지 (주제별 목록, 검색, 문서 관계 그래프)
 - `<name>.html`: **사람용 인터랙티브 학습/시각화 문서** (단일 HTML 파일)
 - `agents/<name>.md`: **AI 에이전트용 실전 구현 기술 명세서** (Raw Markdown)
 - `.nojekyll`: GitHub Pages가 `.md` 파일을 임의 변환하지 않고 원본 그대로 서빙하도록 유지하는 필수 파일 (삭제 금지)
@@ -49,24 +49,24 @@
 
 1. 루트에 `<name>.html`을 작성하고, 필요 시 `agents/<name>.md`를 함께 작성합니다.
 2. 아래 **섹션 4의 문서 목록 표**에 새 항목을 추가합니다.
-3. `index.html`의 `<ul class="post-list">` 안에 아래 템플릿 형식 그대로 카드를 추가합니다 (기존 CSS 스타일을 임의로 변경하지 마세요. 에이전트 명세서가 없는 문서라면 `.doc-links` 블록만 생략합니다).
+3. `index.html`에서 문서에 맞는 주제 `<section class="topic" data-topic="...">`를 찾아, 그 안의 `<ul class="post-list">`에 아래 템플릿 형식 그대로 카드를 추가합니다 (기존 CSS 스타일을 임의로 변경하지 마세요. 에이전트 명세서가 없는 문서라면 `.doc-links` 블록만 생략합니다).
 
 ```html
-<li>
+<li data-id="<name>" data-short="그래프에 쓸 짧은 이름" data-related="<관련 문서 name> <관련 문서 name>"
+    data-keywords="검색용 영어 이름 약어 다른 표기">
     <article class="post-card">
         <a class="post-main-link" href="./<name>.html">
             <div class="post-top">
                 <span class="post-title">문서 제목</span>
                 <span class="post-file"><name>.html</span>
             </div>
-            <p class="post-desc">
-                문서가 시각화하는 핵심 개념에 대한 한 줄 요약
-            </p>
+            <p class="post-desc">문서가 보여 주는 과정 한 줄 요약</p>
+            <p class="post-when"><b>이럴 때</b> 이 문서가 필요한 상황</p>
         </a>
         <div class="card-footer">
             <div class="tags">
-                <span class="tag">태그1</span>
-                <span class="tag">태그2</span>
+                <span class="tag">주제어1</span>
+                <span class="tag">주제어2</span>
             </div>
             <div class="doc-links">
                 <a class="agent-link" href="./agents/<name>.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
@@ -78,16 +78,49 @@
 </li>
 ```
 
+### 3.1 그래프와 검색은 카드에서 자동으로 만들어집니다
+
+`index.html`의 스크립트는 위 카드만 읽습니다. 그래프 데이터를 따로 고치지 마세요.
+
+| 카드의 값 | 쓰이는 곳 |
+| :--- | :--- |
+| 주제 `section.topic` | 목록 묶음, 주제 버튼, 그래프의 문서 색 |
+| `.tag` | 주제어 필터, 그래프의 작은 점. **문서 두 개 이상이 같은 글자로 쓸 때만** 점이 됨 |
+| `data-related` | 그래프의 굵은 선. 명세서가 본문에서 서로 안내하는 문서만 적음. 없으면 속성 생략 |
+| `data-keywords` | 화면에 보이지 않는 검색어 |
+
+- 주제어는 **기존 단어를 먼저 재사용**하세요: `높이맵`, `깊이 버퍼`, `프리즘 셸`, `자체 그림자`, `복셀`, `간접광`, `격자 시뮬레이션`, `바뀐 곳만 갱신`, `카메라를 따르는 격자`. 문서가 실제로 다루는 내용만 답니다.
+- 맞는 주제가 없을 때만 새 `<section class="topic" data-topic="영문 id" style="--c: 색상">`을 기존 묶음과 같은 구조로 추가합니다.
+
 ---
 
 ## 4. 현재 등록된 문서 및 에이전트 명세서 목록
 
-| 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
-| :--- | :--- | :--- |
-| [`2d_ddgi.html`](./2d_ddgi.html) | [`agents/2d_ddgi.md`](./agents/2d_ddgi.md) | 3D DDGI 실시간 전역 조명 파이프라인 (2D 인터랙티브 시뮬레이터 + 3D 엔진 구현 명세서) |
-| [`screen_space_displacement.html`](./screen_space_displacement.html) | [`agents/screen_space_displacement.md`](./agents/screen_space_displacement.md) | 화면 공간 변위(SSDM)와 깊이 버퍼 재작성: 높이 오프셋·시선 레이·화면 이동 비교, 겹침과 그림자 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| [`silhouette_pom.html`](./silhouette_pom.html) | [`agents/silhouette_pom.md`](./agents/silhouette_pom.md) | 로우폴리 Silhouette POM, 자체 그림자 & Pixel Depth Offset (`SV_Depth`) 파이프라인 및 글리치 분석 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| [`river_valley_water.html`](./river_valley_water.html) | [`agents/river_valley_water.md`](./agents/river_valley_water.md) | 오픈월드 강·계곡 수면 셰이더, 2-Phase 플로우 맵, 하이브리드 LOD 및 수직 물보라 확장 천수 입자(SWE) 파이프라인 (2D 평면/단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| [`voxel_displacement.html`](./voxel_displacement.html) | [`agents/voxel_displacement.md`](./agents/voxel_displacement.md) | 복셀 변위: 로우폴리 메시를 감싼 셸 안에서 정수 높이 복셀을 탐색, 모서리 이등분 평면과 법선 처리 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| [`cellular_automata_gi.html`](./cellular_automata_gi.html) | [`agents/cellular_automata_gi.md`](./agents/cellular_automata_gi.md) | 정수 셀룰러 오토마타 전역 조명: 방향별 전파·섞기·튕기기, 나머지 보존, 변화 없는 구역 건너뛰기 (2D 격자 시뮬레이터 + 3D GPU 구현 명세서) |
-| [`voxel_meshing_optimizations.html`](./voxel_meshing_optimizations.html) | [`agents/voxel_meshing_optimizations.md`](./agents/voxel_meshing_optimizations.md) | 복셀 청크 메싱: 비트 단위 면 컬링, Binary Greedy 병합(재질·AO 조건), 8바이트 사각형 패킹, Global Lattice (2D 격자 시뮬레이터 + 3D 엔진 구현 명세서) |
+`index.html`과 같은 주제로 묶었습니다. 구현할 기법을 고를 때는 **이럴 때** 열을 먼저 보세요.
+
+### 표면 요철
+
+| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
+| :--- | :--- | :--- | :--- |
+| 가까운 벽이나 소품에 매끈한 돌 요철이 필요할 때 | [`silhouette_pom.html`](./silhouette_pom.html) | [`agents/silhouette_pom.md`](./agents/silhouette_pom.md) | 로우폴리 Silhouette POM, 자체 그림자 & Pixel Depth Offset (`SV_Depth`) 파이프라인 및 글리치 분석 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
+| 돌길이나 돌벽이 화면 전체에 깔려 있을 때 | [`screen_space_displacement.html`](./screen_space_displacement.html) | [`agents/screen_space_displacement.md`](./agents/screen_space_displacement.md) | 화면 공간 변위(SSDM)와 깊이 버퍼 재작성: 높이 오프셋·시선 레이·화면 이동 비교, 겹침과 그림자 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
+| 레벨 지형과 건물에 복셀 느낌의 표면을 붙일 때 | [`voxel_displacement.html`](./voxel_displacement.html) | [`agents/voxel_displacement.md`](./agents/voxel_displacement.md) | 복셀 변위: 로우폴리 메시를 감싼 셸 안에서 정수 높이 복셀을 탐색, 모서리 이등분 평면과 법선 처리 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
+
+### 간접광
+
+| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
+| :--- | :--- | :--- | :--- |
+| 일반 메시 장면에서 광선 추적을 쓸 수 있을 때 | [`2d_ddgi.html`](./2d_ddgi.html) | [`agents/2d_ddgi.md`](./agents/2d_ddgi.md) | 3D DDGI 실시간 전역 조명 파이프라인 (2D 인터랙티브 시뮬레이터 + 3D 엔진 구현 명세서) |
+| 큰 블록으로 된 월드에서 광선 추적 없이 간접광을 넣을 때 | [`cellular_automata_gi.html`](./cellular_automata_gi.html) | [`agents/cellular_automata_gi.md`](./agents/cellular_automata_gi.md) | 정수 셀룰러 오토마타 전역 조명: 방향별 전파·섞기·튕기기, 나머지 보존, 변화 없는 구역 건너뛰기 (2D 격자 시뮬레이터 + 3D GPU 구현 명세서) |
+
+### 복셀 월드
+
+| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
+| :--- | :--- | :--- | :--- |
+| 블록 월드의 면 수를 줄이고 청크를 빨리 다시 만들 때 | [`voxel_meshing_optimizations.html`](./voxel_meshing_optimizations.html) | [`agents/voxel_meshing_optimizations.md`](./agents/voxel_meshing_optimizations.md) | 복셀 청크 메싱: 비트 단위 면 컬링, Binary Greedy 병합(재질·AO 조건), 8바이트 사각형 패킹, Global Lattice (2D 격자 시뮬레이터 + 3D 엔진 구현 명세서) |
+
+### 물
+
+| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
+| :--- | :--- | :--- | :--- |
+| 넓은 야외에 강과 계곡을 넣을 때 | [`river_valley_water.html`](./river_valley_water.html) | [`agents/river_valley_water.md`](./agents/river_valley_water.md) | 오픈월드 강·계곡 수면 셰이더, 2-Phase 플로우 맵, 하이브리드 LOD 및 수직 물보라 확장 천수 입자(SWE) 파이프라인 (2D 평면/단면 시뮬레이터 + 3D GPU 구현 명세서) |

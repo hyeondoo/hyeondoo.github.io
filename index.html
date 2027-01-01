@@ -42,7 +42,7 @@
 
         main {
             width: 100%;
-            max-width: 780px;
+            max-width: 1120px;
             margin: 0 auto;
             padding: 64px 24px 80px;
             flex: 1;
@@ -212,7 +212,7 @@
 
         footer {
             width: 100%;
-            max-width: 780px;
+            max-width: 1120px;
             margin: 0 auto;
             padding: 20px 24px 36px;
             font-size: 0.82rem;
@@ -228,6 +228,113 @@
                 flex-direction: column;
                 align-items: flex-start;
             }
+        }
+
+        [hidden] { display: none !important; }
+
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+        /* 찾기 */
+        .finder { display: grid; gap: 12px; margin-bottom: 16px; }
+
+        .finder input {
+            width: 100%;
+            padding: 12px 16px;
+            font: inherit;
+            font-size: 1rem;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid #334155;
+            border-radius: 10px;
+        }
+
+        .finder input::placeholder { color: var(--text-muted); }
+
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 13px;
+            font: inherit;
+            font-size: 0.86rem;
+            color: var(--text);
+            background: none;
+            border: 1px solid #334155;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+
+        .chip::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+        .chip small { font-size: 0.78rem; color: var(--text-muted); }
+        .chip:hover { border-color: var(--c); }
+        .chip[aria-pressed=true] { background: color-mix(in srgb, var(--c) 20%, transparent); border-color: var(--c); }
+
+        /* 그래프 */
+        .graph { border: 1px solid var(--border); border-radius: 12px; background: #0d1526; overflow: hidden; }
+        .graph svg { display: block; width: 100%; height: 410px; user-select: none; -webkit-user-select: none; }
+        .edge { stroke: #40506a; stroke-width: 1; }
+        .edge.rel { stroke: #a78bfa; stroke-width: 2.2; }
+        .node { cursor: pointer; touch-action: none; }
+        .node text { text-anchor: middle; paint-order: stroke; stroke: #0d1526; stroke-width: 4px; stroke-linejoin: round; }
+        .node.doc text { font-size: 14px; font-weight: 600; fill: #f8fafc; }
+        .node.con text { font-size: 12px; fill: #a9b7ca; }
+        .node.doc circle { fill: var(--c); }
+        .node.con circle { fill: #64748b; }
+        .node:hover text, .node.sel text { fill: var(--accent); }
+        .node.sel circle { fill: var(--accent); }
+        .node:focus, .node:focus-visible { outline: none; }
+        .node:focus-visible circle { stroke: var(--accent); stroke-width: 3; }
+        .node, .edge { transition: opacity 0.15s ease; }
+        .off { opacity: 0.14; }
+
+        .graph-key {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 20px;
+            padding: 10px 16px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            border-top: 1px solid var(--border);
+        }
+
+        .graph-key span { display: inline-flex; align-items: center; gap: 7px; }
+        .k-doc { width: 12px; height: 12px; border-radius: 50%; background: #cbd5e1; }
+        .k-tag { width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+        .k-rel { width: 18px; border-top: 2px solid #a78bfa; }
+
+        .status { display: flex; align-items: center; gap: 12px; margin-top: 20px; font-size: 0.9rem; }
+
+        .status button {
+            padding: 4px 12px;
+            font: inherit;
+            font-size: 0.84rem;
+            color: var(--accent);
+            background: none;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .status button:hover { border-color: var(--accent); }
+
+        /* 주제별 목록: 왼쪽 주제, 오른쪽 카드 */
+        .topic { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px 32px; margin-top: 40px; }
+        .topic-head h2 { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; line-height: 1.4; color: #f8fafc; }
+        .topic-head h2::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--c); flex: none; }
+        .topic-head p { margin-top: 6px; font-size: 0.88rem; color: var(--text-muted); word-break: keep-all; }
+        .post-desc, .post-when { word-break: keep-all; }
+        .post-when { margin-top: 6px; font-size: 0.92rem; color: var(--text); }
+        .post-when b { margin-right: 6px; font-size: 0.82rem; font-weight: 600; color: var(--c); }
+        .post-card.hit { border-color: var(--c); background: var(--surface-hover); }
+        button.tag { font-family: inherit; line-height: inherit; border: 0; cursor: pointer; }
+        button.tag:hover { background: rgba(56, 189, 248, 0.22); }
+        button.tag[aria-pressed=true] { background: var(--accent); color: #082f49; }
+
+        @media (max-width: 760px) {
+            .topic { grid-template-columns: minmax(0, 1fr); margin-top: 32px; }
+            .graph svg { height: 490px; }
         }
     </style>
 </head>
@@ -246,191 +353,362 @@
             </div>
         </header>
 
-        <section aria-label="문서 목록">
-            <div class="section-label">Documents</div>
-            <ul class="post-list">
-                <!-- 새 HTML 문서를 추가할 때 아래 <li> 블록을 복사해서 수정하세요 -->
-                <li>
-                    <article class="post-card">
-                        <a class="post-main-link" href="./voxel_displacement.html">
-                            <div class="post-top">
-                                <span class="post-title">복셀 변위(Voxel Displacement) 단계별 시뮬레이터</span>
-                                <span class="post-file">voxel_displacement.html</span>
-                            </div>
-                            <p class="post-desc">
-                                로우폴리 메시의 변위 맵 높이를 복셀 개수로 반올림하고, 날카로운 모서리를 이어 블록 모양 요철을 만드는 과정을 단면으로 비교하는 인터랙티브 시뮬레이터
-                            </p>
-                        </a>
-                        <div class="card-footer">
-                            <div class="tags">
-                                <span class="tag">3D Graphics</span>
-                                <span class="tag">Voxel</span>
-                                <span class="tag">Displacement</span>
-                            </div>
-                            <div class="doc-links">
-                                <a class="agent-link" href="./agents/voxel_displacement.md" title="실제 3D 복셀 변위 렌더링 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
-                                    3D Spec · AGENTS.md
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                </li>
-                <li>
-                    <article class="post-card">
-                        <a class="post-main-link" href="./cellular_automata_gi.html">
-                            <div class="post-top">
-                                <span class="post-title">셀룰러 오토마타 전역 조명(CAGI) 단계별 시뮬레이터</span>
-                                <span class="post-file">cellular_automata_gi.html</span>
-                            </div>
-                            <p class="post-desc">
-                                공기 칸마다 방향별 정수를 두고 옆 칸과 주고받아 빛의 전파·확산·튕김을 계산하는 과정을 동굴 단면에서 실험하는 인터랙티브 시뮬레이터
-                            </p>
-                        </a>
-                        <div class="card-footer">
-                            <div class="tags">
-                                <span class="tag">Global Illumination</span>
-                                <span class="tag">Cellular Automata</span>
-                                <span class="tag">Voxel</span>
-                            </div>
-                            <div class="doc-links">
-                                <a class="agent-link" href="./agents/cellular_automata_gi.md" title="실제 3D 셀룰러 오토마타 전역 조명 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
-                                    3D Spec · AGENTS.md
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                </li>
-                <li>
-                    <article class="post-card">
-                        <a class="post-main-link" href="./voxel_meshing_optimizations.html">
-                            <div class="post-top">
-                                <span class="post-title">복셀 메싱 &amp; Global Lattice 최적화 시뮬레이터</span>
-                                <span class="post-file">voxel_meshing_optimizations.html</span>
-                            </div>
-                            <p class="post-desc">
-                                블록마다 만들던 면을 비트 연산으로 지우고 큰 사각형으로 합치는 과정과, 메시 없이 고정 격자에 그리는 방식을 같은 그림에서 단계별로 비교하는 인터랙티브 시뮬레이터
-                            </p>
-                        </a>
-                        <div class="card-footer">
-                            <div class="tags">
-                                <span class="tag">Voxel Meshing</span>
-                                <span class="tag">Binary Greedy</span>
-                                <span class="tag">Global Lattice</span>
-                            </div>
-                            <div class="doc-links">
-                                <a class="agent-link" href="./agents/voxel_meshing_optimizations.md" title="실제 3D 복셀 청크 메싱 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
-                                    3D Spec · AGENTS.md
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                </li>
-                <li>
-                    <article class="post-card">
-                        <a class="post-main-link" href="./screen_space_displacement.html">
-                            <div class="post-top">
-                                <span class="post-title">화면 공간 변위(SSDM) &amp; 깊이 버퍼 재작성 시뮬레이터</span>
-                                <span class="post-file">screen_space_displacement.html</span>
-                            </div>
-                            <p class="post-desc">
-                                평평한 벽의 깊이 버퍼를 높이맵으로 고쳐 돌의 가림·윤곽·그림자를 만드는 과정을 픽셀별 깊이 그래프로 비교하는 인터랙티브 시뮬레이터
-                            </p>
-                        </a>
-                        <div class="card-footer">
-                            <div class="tags">
-                                <span class="tag">3D Graphics</span>
-                                <span class="tag">SSDM</span>
-                                <span class="tag">Depth Buffer</span>
-                            </div>
-                            <div class="doc-links">
-                                <a class="agent-link" href="./agents/screen_space_displacement.md" title="실제 3D 화면 공간 변위 및 깊이 버퍼 재작성 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
-                                    3D Spec · AGENTS.md
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                </li>
-                <li>
-                    <article class="post-card">
-                        <a class="post-main-link" href="./silhouette_pom.html">
-                            <div class="post-top">
-                                <span class="post-title">로우폴리 Silhouette POM &amp; Pixel Depth Offset 시뮬레이터</span>
-                                <span class="post-file">silhouette_pom.html</span>
-                            </div>
-                            <p class="post-desc">
-                                로우폴리 메시와 하이트맵 레이마칭만으로 시차 차폐, 프리즘 쉘 외곽 실루엣 절단, 자체 그림자, 깊이 버퍼 재작성(SV_Depth) 교차 및 스침 각도 글리치가 발생하는 원리를 시각화한 인터랙티브 시뮬레이터
-                            </p>
-                        </a>
-                        <div class="card-footer">
-                            <div class="tags">
-                                <span class="tag">3D Graphics</span>
-                                <span class="tag">Silhouette POM</span>
-                                <span class="tag">Pixel Depth Offset</span>
-                            </div>
-                            <div class="doc-links">
-                                <a class="agent-link" href="./agents/silhouette_pom.md" title="실제 3D Silhouette POM 및 SV_Depth 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
-                                    3D Spec · AGENTS.md
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                </li>
-                <li>
-                    <article class="post-card">
-                        <a class="post-main-link" href="./river_valley_water.html">
-                            <div class="post-top">
-                                <span class="post-title">강·계곡 수면 셰이더 &amp; 천수 입자(SWE) 단계별 시뮬레이터</span>
-                                <span class="post-file">river_valley_water.html</span>
-                            </div>
-                            <p class="post-desc">
-                                수심 광흡수와 2-Phase 플로우 맵부터 원·근거리 하이브리드 전환, 천수 방정식(SWE) 유체 및 암반 충돌 수직 물보라 입자까지의 계곡·강 파이프라인을 평면도와 단면도로 실험하는 인터랙티브 시뮬레이터
-                            </p>
-                        </a>
-                        <div class="card-footer">
-                            <div class="tags">
-                                <span class="tag">Fluid Simulation</span>
-                                <span class="tag">Shallow Water</span>
-                                <span class="tag">Flow Map</span>
-                            </div>
-                            <div class="doc-links">
-                                <a class="agent-link" href="./agents/river_valley_water.md" title="실제 3D 강·계곡 하이브리드 수면 및 SWE 입자 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
-                                    3D Spec · AGENTS.md
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                </li>
-                <li>
-                    <article class="post-card">
-                        <a class="post-main-link" href="./2d_ddgi.html">
-                            <div class="post-top">
-                                <span class="post-title">2D DDGI 렌더링 파이프라인 시뮬레이터</span>
-                                <span class="post-file">2d_ddgi.html</span>
-                            </div>
-                            <p class="post-desc">
-                                3D 실시간 전역 조명 기법인 DDGI(Dynamic Diffuse Global Illumination)의 프로브 기반 파이프라인을 직관적으로 이해할 수 있도록 2D로 시각화한 인터랙티브 시뮬레이터
-                            </p>
-                        </a>
-                        <div class="card-footer">
-                            <div class="tags">
-                                <span class="tag">3D Graphics</span>
-                                <span class="tag">DDGI</span>
-                                <span class="tag">2D Interactive</span>
-                            </div>
-                            <div class="doc-links">
-                                <a class="agent-link" href="./agents/2d_ddgi.md" title="실제 3D DDGI 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
-                                    3D Spec · AGENTS.md
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                </li>
-            </ul>
+        <div class="finder" id="finder" hidden>
+            <input type="search" id="q" placeholder="문서 찾기 (예: 시차, GI, greedy)" aria-label="문서 찾기" autocomplete="off">
+            <div class="chips" id="chips" role="group" aria-label="주제로 거르기"></div>
+        </div>
+
+        <section class="graph" id="graph" aria-label="문서 관계 그래프" hidden>
+            <svg id="g" role="group" aria-label="문서와 주제어의 연결"></svg>
+            <p class="graph-key">
+                <span><i class="k-doc"></i>문서 (누르면 열림)</span>
+                <span><i class="k-tag"></i>주제어 (누르면 거르기)</span>
+                <span><i class="k-rel"></i>명세서가 서로 안내하는 문서</span>
+            </p>
         </section>
+
+        <p class="status" id="status" role="status" hidden><span id="count"></span><button type="button" id="reset">모두 보기</button></p>
+
+        <div id="docs">
+            <!-- 새 문서는 맞는 주제(section.topic)의 <ul>에 <li>를 추가하세요. 그래프, 검색, 주제어는 카드 내용으로 자동 생성됩니다. 형식은 AGENTS.md 3절 참고 -->
+            <section class="topic" data-topic="surface" style="--c: #fbbf24" aria-labelledby="t-surface">
+                <div class="topic-head">
+                    <h2 id="t-surface">표면 요철</h2>
+                    <p>평평한 메시에 돌이나 블록 같은 요철을 붙이는 방법</p>
+                </div>
+                <ul class="post-list">
+                    <li data-id="silhouette_pom" data-short="Silhouette POM"
+                        data-keywords="parallax occlusion mapping 시차 차폐 매핑 패럴랙스 PDO SV_Depth 하이트맵 레이마칭 프리즘 쉘 실루엣 로우폴리">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./silhouette_pom.html">
+                                <div class="post-top">
+                                    <span class="post-title">Silhouette POM &amp; Pixel Depth Offset</span>
+                                    <span class="post-file">silhouette_pom.html</span>
+                                </div>
+                                <p class="post-desc">높이맵을 시선으로 따라가 요철을 그리고, 메시 바깥 윤곽과 깊이까지 맞추는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 가까운 벽이나 소품에 매끈한 돌 요철이 필요할 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">높이맵</span>
+                                    <span class="tag">깊이 버퍼</span>
+                                    <span class="tag">프리즘 셸</span>
+                                    <span class="tag">자체 그림자</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/silhouette_pom.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                    <li data-id="screen_space_displacement" data-short="화면 공간 변위" data-related="silhouette_pom"
+                        data-keywords="SSDM screen space displacement mapping G-Buffer 하이트맵 디퍼드 붉은사막 depth">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./screen_space_displacement.html">
+                                <div class="post-top">
+                                    <span class="post-title">화면 공간 변위 (SSDM) &amp; 깊이 버퍼 재작성</span>
+                                    <span class="post-file">screen_space_displacement.html</span>
+                                </div>
+                                <p class="post-desc">다 그린 화면의 깊이 버퍼를 높이맵으로 고쳐 돌의 가림, 윤곽, 그림자를 만드는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 돌길이나 돌벽이 화면 전체에 깔려 있을 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">높이맵</span>
+                                    <span class="tag">깊이 버퍼</span>
+                                    <span class="tag">자체 그림자</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/screen_space_displacement.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                    <li data-id="voxel_displacement" data-short="복셀 변위" data-related="silhouette_pom screen_space_displacement"
+                        data-keywords="displacement mapping 셸 매핑 shell DDA 레트로 둠 블록 모서리 하이트맵 로우폴리">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_displacement.html">
+                                <div class="post-top">
+                                    <span class="post-title">복셀 변위 (Voxel Displacement)</span>
+                                    <span class="post-file">voxel_displacement.html</span>
+                                </div>
+                                <p class="post-desc">높이를 복셀 개수로 반올림하고 날카로운 모서리를 이어 블록 모양 요철을 만드는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 레벨 지형과 건물에 복셀 느낌의 표면을 붙일 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">높이맵</span>
+                                    <span class="tag">깊이 버퍼</span>
+                                    <span class="tag">프리즘 셸</span>
+                                    <span class="tag">복셀</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_displacement.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+            </section>
+            <section class="topic" data-topic="light" style="--c: #f472b6" aria-labelledby="t-light">
+                <div class="topic-head">
+                    <h2 id="t-light">간접광</h2>
+                    <p>벽에서 튕긴 빛까지 실시간으로 계산하는 방법</p>
+                </div>
+                <ul class="post-list">
+                    <li data-id="2d_ddgi" data-short="DDGI"
+                        data-keywords="voxel dynamic diffuse global illumination GI 전역 조명 프로브 probe irradiance 레이 트레이싱 ray tracing 빛샘 chebyshev octahedral">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./2d_ddgi.html">
+                                <div class="post-top">
+                                    <span class="post-title">DDGI 프로브 전역 조명</span>
+                                    <span class="post-file">2d_ddgi.html</span>
+                                </div>
+                                <p class="post-desc">공간에 놓은 프로브에서 광선을 쏘아 간접광을 모으고, 벽 너머로 빛이 새는 것을 막는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 일반 메시 장면에서 광선 추적을 쓸 수 있을 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">간접광</span>
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">카메라를 따르는 격자</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/2d_ddgi.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                    <li data-id="cellular_automata_gi" data-short="오토마타 전역 조명" data-related="2d_ddgi"
+                        data-keywords="voxel cellular automata global illumination GI light propagation volumes LPV 정수 빛 전파 확산 마인크래프트">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./cellular_automata_gi.html">
+                                <div class="post-top">
+                                    <span class="post-title">셀룰러 오토마타 전역 조명 (CAGI)</span>
+                                    <span class="post-file">cellular_automata_gi.html</span>
+                                </div>
+                                <p class="post-desc">칸마다 정수를 두고 옆 칸과 주고받아 빛의 전파, 확산, 튕김을 계산하는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 큰 블록으로 된 월드에서 광선 추적 없이 간접광을 넣을 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">간접광</span>
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">격자 시뮬레이션</span>
+                                    <span class="tag">바뀐 곳만 갱신</span>
+                                    <span class="tag">카메라를 따르는 격자</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/cellular_automata_gi.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+            </section>
+            <section class="topic" data-topic="voxel" style="--c: #34d399" aria-labelledby="t-voxel">
+                <div class="topic-head">
+                    <h2 id="t-voxel">복셀 월드</h2>
+                    <p>블록으로 된 지형을 빠르게 그리는 방법</p>
+                </div>
+                <ul class="post-list">
+                    <li data-id="voxel_meshing_optimizations" data-short="복셀 메싱"
+                        data-keywords="greedy meshing binary 그리디 메싱 청크 chunk 면 컬링 face culling 비트 연산 tzcnt 쿼드 최적화 마인크래프트">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_meshing_optimizations.html">
+                                <div class="post-top">
+                                    <span class="post-title">복셀 메싱 &amp; Global Lattice</span>
+                                    <span class="post-file">voxel_meshing_optimizations.html</span>
+                                </div>
+                                <p class="post-desc">가려진 면을 비트 연산으로 지우고 큰 사각형으로 합치는 과정과, 메시 없이 고정 격자에 그리는 방식</p>
+                                <p class="post-when"><b>이럴 때</b> 블록 월드의 면 수를 줄이고 청크를 빨리 다시 만들 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">바뀐 곳만 갱신</span>
+                                    <span class="tag">카메라를 따르는 격자</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_meshing_optimizations.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+            </section>
+            <section class="topic" data-topic="water" style="--c: #60a5fa" aria-labelledby="t-water">
+                <div class="topic-head">
+                    <h2 id="t-water">물</h2>
+                    <p>흐르는 물의 겉모습과 움직임을 만드는 방법</p>
+                </div>
+                <ul class="post-list">
+                    <li data-id="river_valley_water" data-short="강·계곡 수면"
+                        data-keywords="water shader flow map 플로우 맵 shallow water equations 천수 방정식 유체 fluid 입자 particle 물보라 강 계곡 fresnel">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./river_valley_water.html">
+                                <div class="post-top">
+                                    <span class="post-title">강·계곡 수면 셰이더 &amp; 천수 입자 (SWE)</span>
+                                    <span class="post-file">river_valley_water.html</span>
+                                </div>
+                                <p class="post-desc">먼 강은 플로우 맵으로, 가까운 물은 천수 방정식과 물보라 입자로 그려 잇는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 넓은 야외에 강과 계곡을 넣을 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">격자 시뮬레이션</span>
+                                    <span class="tag">카메라를 따르는 격자</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/river_valley_water.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+            </section>
+        </div>
     </main>
 
     <footer>
         Hosted on GitHub Pages · hyeondoo.github.io
     </footer>
+    <script>
+    (() => {
+        'use strict';
+        // 카드가 유일한 원본이다. 문서, 주제어(.tag), 연결(data-related)을 카드에서 읽는다.
+        const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+        const topics = [...document.querySelectorAll('.topic')].map(el => ({ el, id: el.dataset.topic, name: el.querySelector('h2').textContent, color: el.style.getPropertyValue('--c') }));
+        const docs = topics.flatMap(t => [...t.el.querySelectorAll('li[data-id]')].map(li => {
+            const tags = [...li.querySelectorAll('.tag')].map(e => e.textContent.trim());
+            return { li, topic: t, id: li.dataset.id, short: li.dataset.short, tags, related: (li.dataset.related || '').split(' ').filter(Boolean), card: li.querySelector('.post-card'), href: li.querySelector('.post-main-link').getAttribute('href'),
+                text: [t.name, li.dataset.keywords, tags.join(' '), ...['.post-title', '.post-file', '.post-desc', '.post-when'].map(q => li.querySelector(q).textContent)].join(' ').toLowerCase() };
+        }));
+        const state = { q: '', topic: '', tag: '' };
+
+        // ---- 그래프 데이터: 문서 2개 이상이 공유하는 주제어만 점으로 만든다
+        const nodes = docs.map(d => ({ kind: 'doc', key: d.id, label: d.short, doc: d, r: 13 }));
+        const byId = new Map(nodes.map(n => [n.key, n])), edges = [];
+        for (const tag of new Set(docs.flatMap(d => d.tags))) {
+            const own = docs.filter(d => d.tags.includes(tag)); if (own.length < 2) continue;
+            const n = { kind: 'con', key: tag, label: tag, r: 5 }; nodes.push(n);
+            own.forEach(d => edges.push({ a: byId.get(d.id), b: n, len: 105 }));
+        }
+        docs.forEach(d => d.related.forEach(id => byId.has(id) && edges.push({ a: byId.get(d.id), b: byId.get(id), len: 200, rel: true })));
+        nodes.forEach(n => { n.near = new Set([n]); });
+        edges.forEach(e => { e.a.near.add(e.b); e.b.near.add(e.a); });
+
+        const svg = $('g'), make = (tag, cls, parent) => { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute('class', cls); parent.append(e); return e; };
+        edges.forEach(e => { e.el = make('line', 'edge' + (e.rel ? ' rel' : ''), svg); });
+        nodes.forEach(n => {
+            n.el = make(n.doc ? 'a' : 'g', 'node ' + n.kind, svg);
+            if (n.doc) { n.el.setAttribute('href', n.doc.href); n.el.style.setProperty('--c', n.doc.topic.color); }
+            else { n.el.setAttribute('role', 'button'); n.el.setAttribute('tabindex', '0'); n.el.setAttribute('aria-label', '주제어 ' + n.label); }
+            make('circle', 'hitbox', n.el).setAttribute('style', 'fill: transparent; stroke: none'); n.el.firstChild.setAttribute('r', 22);
+            make('circle', '', n.el).setAttribute('r', n.r);
+            const t = make('text', '', n.el); t.textContent = n.label; t.setAttribute('y', n.r + (n.doc ? 18 : 15));
+        });
+
+        // ---- 배치: 서로 밀고, 연결은 당기고, 이름표까지 포함한 상자가 겹치면 떼어 놓는다
+        let W = 0, H = 0, held = null;
+        function tick(heat) {
+            const k = Math.min(1, W / 900);
+            for (const n of nodes) { n.fx = (W / 2 - n.x) * .009 * (H / W); n.fy = (H / 2 - n.y) * .018; }
+            for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+                const a = nodes[i], b = nodes[j]; let dx = a.x - b.x, dy = a.y - b.y; const d2 = Math.max(60, dx * dx + dy * dy), d = Math.sqrt(d2), f = 9500 * k * (a.doc && b.doc ? 2.2 : 1) / d2;
+                a.fx += dx / d * f; a.fy += dy / d * f; b.fx -= dx / d * f; b.fy -= dy / d * f;
+                const ox = (a.w + b.w) / 2 + 10 - Math.abs(dx), ay = a.y + a.cy, by = b.y + b.cy, oy = (a.h + b.h) / 2 + 6 - Math.abs(ay - by);
+                if (ox > 0 && oy > 0) { if (ox < oy) { const s = (dx < 0 ? -1 : 1) * ox * .45; a.fx += s; b.fx -= s; } else { const s = (ay < by ? -1 : 1) * oy * .45; a.fy += s; b.fy -= s; } }
+            }
+            for (const e of edges) { const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.hypot(dx, dy) || 1, f = (d - e.len * (.55 + .45 * k)) * (e.rel ? .02 : .035); e.a.fx += dx / d * f; e.a.fy += dy / d * f; e.b.fx -= dx / d * f; e.b.fy -= dy / d * f; }
+            // 연결선이 상관없는 점이나 이름표를 지나가지 않게 옆으로 민다
+            for (const e of edges) for (const n of nodes) {
+                if (n === e.a || n === e.b) continue; const ex = e.b.x - e.a.x, ey = e.b.y - e.a.y, y = n.y + n.cy, l2 = ex * ex + ey * ey || 1, u = ((n.x - e.a.x) * ex + (y - e.a.y) * ey) / l2; if (u < .04 || u > .96) continue;
+                const px = n.x - e.a.x - ex * u, py = y - e.a.y - ey * u, d = Math.hypot(px, py) || .1, gap = 26; if (d < gap) { const q = (gap - d) * .12 / d; n.fx += px * q; n.fy += py * q; }
+            }
+            for (const n of nodes) {
+                if (n !== held) { n.x += Math.max(-12, Math.min(12, n.fx)) * heat; n.y += Math.max(-12, Math.min(12, n.fy)) * heat; }
+                n.x = Math.max(n.w / 2 + 8, Math.min(W - n.w / 2 - 8, n.x)); n.y = Math.max(n.r + 10, Math.min(H - n.r - 28, n.y));
+            }
+        }
+        function place() {
+            for (const e of edges) { e.el.setAttribute('x1', e.a.x); e.el.setAttribute('y1', e.a.y); e.el.setAttribute('x2', e.b.x); e.el.setAttribute('y2', e.b.y); }
+            for (const n of nodes) n.el.setAttribute('transform', `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`);
+        }
+        function layout() {
+            const w = svg.clientWidth, h = svg.clientHeight; if (!w || (w === W && h === H)) return; W = w; H = h; svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+            nodes.forEach(n => { const t = n.el.lastChild.getBBox(); n.w = Math.max(n.r * 2, t.width); n.h = n.r + t.y + t.height; n.cy = (t.y + t.height - n.r) / 2; });
+            // 항상 같은 모양이 나오도록 주제 순서대로 원 위에서 시작한다
+            const ds = nodes.filter(n => n.doc); ds.forEach((n, i) => { const a = Math.PI + i / ds.length * Math.PI * 2; n.x = W / 2 + Math.cos(a) * W * .32; n.y = H / 2 + Math.sin(a) * H * .32; });
+            nodes.filter(n => !n.doc).forEach((n, i) => { const o = [...n.near].filter(m => m.doc); n.x = o.reduce((s, m) => s + m.x, 0) / o.length + (i % 3 - 1) * 9; n.y = o.reduce((s, m) => s + m.y, 0) / o.length + (i % 2 ? 9 : -9); });
+            for (let i = 0; i < 700; i++) tick(i < 500 ? 1 : 1 - (i - 500) / 220); place();
+        }
+
+        // ---- 거르기
+        const match = d => (!state.topic || d.topic.id === state.topic) && (!state.tag || d.tags.includes(state.tag)) && state.q.toLowerCase().split(/\s+/).every(w => d.text.includes(w));
+        let hover = null;
+        function paint() {
+            const lit = n => hover ? hover.near.has(n) : n.doc ? n.doc.on : n.key === state.tag || [...n.near].some(m => m.doc && m.doc.on);
+            nodes.forEach(n => { n.el.classList.toggle('off', !lit(n)); n.el.classList.toggle('sel', n.key === state.tag); if (!n.doc) n.el.setAttribute('aria-pressed', n.key === state.tag); });
+            edges.forEach(e => e.el.classList.toggle('off', hover ? e.a !== hover && e.b !== hover : !(lit(e.a) && lit(e.b))));
+            docs.forEach(d => d.card.classList.toggle('hit', !!hover && hover.near.has(byId.get(d.id))));
+        }
+        function apply() {
+            docs.forEach(d => { d.on = match(d); d.li.hidden = !d.on; });
+            topics.forEach(t => { t.el.hidden = !docs.some(d => d.topic === t && d.on); });
+            document.querySelectorAll('#chips .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.id === state.topic));
+            document.querySelectorAll('button.tag').forEach(b => b.setAttribute('aria-pressed', b.textContent === state.tag));
+            const n = docs.filter(d => d.on).length, why = [state.topic && topics.find(t => t.id === state.topic).name, state.tag, state.q.trim() && `“${state.q.trim()}”`].filter(Boolean);
+            $('status').hidden = !why.length; $('count').textContent = `${why.join(' + ')}: ` + (n ? `문서 ${n}개` : '맞는 문서가 없습니다'); paint();
+        }
+        const toggle = (k, v) => { state[k] = state[k] === v ? '' : v; hover = null; apply(); };
+
+        topics.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.id = t.id; b.style.setProperty('--c', t.color); b.textContent = t.name + ' '; const s = document.createElement('small'); s.textContent = docs.filter(d => d.topic === t).length; b.append(s); b.onclick = () => toggle('topic', t.id); $('chips').append(b); });
+        document.querySelectorAll('.tag').forEach(e => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tag'; b.textContent = e.textContent.trim(); b.onclick = () => toggle('tag', b.textContent); e.replaceWith(b); });
+        $('q').oninput = e => { state.q = e.target.value; apply(); };
+        $('reset').onclick = () => { state.q = state.topic = state.tag = $('q').value = ''; apply(); if (matchMedia('(pointer: fine)').matches) $('q').focus(); };
+        docs.forEach(d => { d.card.addEventListener('pointerenter', () => { hover = byId.get(d.id); paint(); d.card.classList.remove('hit'); }); d.card.addEventListener('pointerleave', () => { hover = null; paint(); }); });
+
+        // ---- 그래프 조작: 올리면 이웃 강조, 끌면 이동, 누르면 열기 또는 거르기
+        nodes.forEach(n => {
+            let start = null, moved = false;
+            const on = () => { if (!held) { hover = n; paint(); } }, off = () => { if (!held) { hover = null; paint(); } };
+            n.el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') on(); }); n.el.addEventListener('pointerleave', off); n.el.addEventListener('focus', () => { if (n.el.matches(':focus-visible')) on(); }); n.el.addEventListener('blur', off);
+            n.el.addEventListener('dragstart', e => e.preventDefault());
+            // 빠르게 끌면 포인터가 점을 벗어나므로 이동은 창 전체에서 받는다
+            const drag = e => {
+                const dx = e.clientX - start[0], dy = e.clientY - start[1]; if (!moved && Math.hypot(dx, dy) < 5) return;
+                if (!moved) { moved = true; hover = n; paint(); held = n; run(); } n.x = start[2] + dx; n.y = start[3] + dy;
+            };
+            const end = () => {
+                window.removeEventListener('pointermove', drag); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+                if (held === n) { held = null; hover = null; paint(); } setTimeout(() => { moved = false; });
+            };
+            n.el.addEventListener('pointerdown', e => { if (e.button) return; start = [e.clientX, e.clientY, n.x, n.y]; moved = false; window.addEventListener('pointermove', drag); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end); });
+            n.el.addEventListener('click', e => { if (moved) { e.preventDefault(); return; } if (!n.doc) toggle('tag', n.key); });
+            if (!n.doc) n.el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle('tag', n.key); } });
+        });
+        let heat = 0, running = false;
+        function run() { if (running) return; running = true; const f = () => { tick(heat); place(); heat = held ? .6 : heat * .95; if (held || heat > .02) requestAnimationFrame(f); else running = false; }; heat = .6; requestAnimationFrame(f); }
+
+        $('finder').hidden = $('graph').hidden = false; layout(); apply();
+        new ResizeObserver(layout).observe(svg);
+        document.fonts.ready.then(() => { W = 0; layout(); });
+    })();
+    </script>
 </body>
 </html>
