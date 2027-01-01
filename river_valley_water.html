@@ -1,0 +1,3033 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>강·계곡 수면 셰이더 &amp; 천수 입자 시뮬레이터 (Interactive 2D + 단면도)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background: #070b14; color: #e2e8f0; margin: 0; overflow-x: hidden; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b1120; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        canvas { display: block; touch-action: none; }
+        .panel { background: #0f172a; border: 1px solid #1e293b; border-radius: 0.75rem; }
+        .stage-tab.active {
+            background: #1e293b;
+            color: #38bdf8;
+            border-bottom: 2px solid #38bdf8;
+        }
+        .tool-btn.active {
+            background: #0284c7;
+            color: #ffffff;
+            border-color: #38bdf8;
+            box-shadow: 0 0 10px rgba(2, 132, 199, 0.35);
+        }
+        .preset-btn.active {
+            background: #1e293b;
+            color: #38bdf8;
+            border-color: #38bdf8;
+        }
+        input[type=range] { -webkit-appearance: none; background: transparent; width: 100%; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 13px; width: 13px; border-radius: 50%;
+            background: #38bdf8; cursor: pointer; margin-top: -4.5px;
+            box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; cursor: pointer; background: #334155; border-radius: 2px;
+        }
+
+        /* Pure CSS layout & fixed-aspect-ratio canvas container (immune to resize feedback loops) */
+        .app-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            align-items: start;
+            width: 100%;
+            max-width: 1860px;
+            margin: 0 auto;
+            padding: 14px;
+        }
+        @media (min-width: 1024px) {
+            .app-grid {
+                grid-template-columns: 265px minmax(0, 1fr) 360px;
+            }
+        }
+        @media (min-width: 1400px) {
+            .app-grid {
+                grid-template-columns: 280px minmax(0, 1fr) 390px;
+            }
+        }
+        .canvas-outer {
+            width: 100%;
+            max-width: 920px;
+            margin: 0 auto;
+        }
+        #canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 83.3333%; /* 900 x 750 logical space */
+            box-sizing: content-box;
+            background: #020617;
+            border-radius: 0.75rem;
+            border: 1px solid #1e293b;
+            overflow: hidden;
+            box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.65);
+        }
+        #main-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-sm selection:bg-sky-500/30">
+
+    <!-- 상단 헤더 & 5단계 탭 -->
+    <header class="bg-slate-950/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md">
+        <div class="max-w-[1860px] mx-auto px-4 pt-3 pb-0">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-2.5">
+                <div class="flex items-center gap-3">
+                    <a href="./index.html" title="아카이브 메인 목차" class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-mono font-bold text-xs text-slate-950 shadow-lg shadow-cyan-500/20 hover:opacity-90 transition">
+                        SWE
+                    </a>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
+                                강·계곡 수면 셰이더 &amp; 천수 입자(SWE) 단계별 시뮬레이터
+                            </h1>
+                            <a href="./agents/river_valley_water.md" class="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-mono bg-sky-500/10 text-sky-400 border border-sky-500/25 hover:bg-sky-500/20 transition">
+                                3D Spec · AGENTS.md
+                            </a>
+                        </div>
+                        <p class="text-[11px] text-slate-400">
+                            1~5단계 탭을 순서대로 전환하며 상단 계곡 평면도와 하단 A→B 수직 단면도의 변화를 직접 확인하세요
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 실시간 파이프라인 수치 배지 -->
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">시뮬레이션 격자:</span>
+                        <span id="stat-active-cells" class="text-sky-400 font-semibold">0 / 7,680 (0%)</span>
+                    </div>
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">활성 입자:</span>
+                        <span id="stat-particles" class="text-emerald-400 font-semibold">0</span>
+                    </div>
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500" id="stat-peak-label">수면 변위:</span>
+                        <span id="stat-peak" class="text-amber-400 font-semibold">0.00 m</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5단계 탭 -->
+            <nav class="flex overflow-x-auto gap-1 -mb-px" id="stage-tabs">
+                <button data-stage="1" class="stage-tab active px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-300 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    1. 기본 수면 셰이더 (기준)
+                </button>
+                <button data-stage="2" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    2. 플로우 맵 (2-Phase UV)
+                </button>
+                <button data-stage="3" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    3. 원·근거리 하이브리드 LOD
+                </button>
+                <button data-stage="4" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    4. 천수 방정식 &amp; 입자 (2D SWE)
+                </button>
+                <button data-stage="5" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    5. 수직 운동 &amp; 물보라 (3D 확장)
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 메인 3단 그리드 -->
+    <main class="app-grid flex-1">
+
+        <!-- 좌측 패널: 지형 프리셋 · 조작 도구 · 현재 단계 전용 제어 -->
+        <aside class="space-y-3">
+
+            <!-- 계곡 지형 프리셋 -->
+            <section class="panel p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold text-slate-200 uppercase tracking-wider">계곡 지형 프리셋</h2>
+                    <button id="btn-reset-scene" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        초기화
+                    </button>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5" id="preset-buttons">
+                    <button data-preset="meander" class="preset-btn active px-2 py-1.5 rounded border border-slate-700 bg-slate-900/70 text-[11px] font-medium text-slate-300 hover:text-white transition">
+                        굽이치는 협곡
+                    </button>
+                    <button data-preset="rapids" class="preset-btn px-2 py-1.5 rounded border border-slate-700 bg-slate-900/70 text-[11px] font-medium text-slate-300 hover:text-white transition">
+                        바위 여울
+                    </button>
+                    <button data-preset="bottleneck" class="preset-btn px-2 py-1.5 rounded border border-slate-700 bg-slate-900/70 text-[11px] font-medium text-slate-300 hover:text-white transition">
+                        병목 급류
+                    </button>
+                </div>
+            </section>
+
+            <!-- 캔버스 마우스 조작 도구 (단계별 문맥 격리) -->
+            <section class="panel p-3.5 space-y-2.5">
+                <h2 class="text-xs font-bold text-slate-200 uppercase tracking-wider">캔버스 조작 도구</h2>
+                <div class="grid grid-cols-1 gap-1.5" id="tool-buttons">
+                    <button data-tool="slice" id="tool-slice" class="tool-btn active flex items-center justify-between px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900/80 text-xs text-slate-200 transition">
+                        <span>단면 절단선 (A-B) 드래그</span>
+                        <span class="font-mono text-[10px] opacity-80">단면도</span>
+                    </button>
+                    <button data-tool="boulder" id="tool-boulder" style="display:none;" class="tool-btn flex items-center justify-between px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900/80 text-xs text-slate-200 transition">
+                        <span>동적 바위 이동 / 배치</span>
+                        <span class="font-mono text-[10px] text-amber-300">주황 링</span>
+                    </button>
+                    <button data-tool="camera" id="tool-camera" style="display:none;" class="tool-btn flex items-center justify-between px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900/80 text-xs text-slate-200 transition">
+                        <span>카메라 시뮬레이션 창 이동</span>
+                        <span class="font-mono text-[10px] text-cyan-300">LOD 원</span>
+                    </button>
+                    <button data-tool="splash" id="tool-splash" style="display:none;" class="tool-btn flex items-center justify-between px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900/80 text-xs text-slate-200 transition">
+                        <span>물보라 충격파 (클릭·드래그)</span>
+                        <span class="font-mono text-[10px] text-sky-300">외력</span>
+                    </button>
+                </div>
+
+                <!-- 단면 절단선 빠른 정렬 -->
+                <div class="flex items-center gap-1.5 pt-1">
+                    <span class="text-[11px] text-slate-400 shrink-0">단면 정렬:</span>
+                    <button id="btn-slice-long" class="flex-1 py-1 px-2 rounded bg-slate-800/90 hover:bg-slate-700 text-[11px] text-slate-300 border border-slate-700 transition">
+                        흐름 종단면 (바위 통과)
+                    </button>
+                    <button id="btn-slice-cross" class="flex-1 py-1 px-2 rounded bg-slate-800/90 hover:bg-slate-700 text-[11px] text-slate-300 border border-slate-700 transition">
+                        강폭 횡단면 (수심 비교)
+                    </button>
+                </div>
+            </section>
+
+            <!-- 실시간 물리 스텝 제어 (3~5단계에서만 표시) -->
+            <section id="panel-sim-playback" style="display:none;" class="panel p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold text-slate-200 uppercase tracking-wider">물리 솔버 실행</h2>
+                    <span id="sim-step-badge" class="font-mono text-[11px] text-sky-400">실행 중</span>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button id="btn-play-toggle" class="py-1.5 px-2 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs transition">
+                        일시정지
+                    </button>
+                    <button id="btn-step-once" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-mono text-xs transition">
+                        +1 스텝
+                    </button>
+                    <button id="btn-calm-water" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition">
+                        수면 안정화
+                    </button>
+                </div>
+                <div class="flex gap-1.5">
+                    <button id="btn-add-boulder" class="flex-1 py-1 px-2 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] transition">
+                        + 동적 바위 추가
+                    </button>
+                    <button id="btn-clear-boulders" class="py-1 px-2.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700 text-[11px] transition">
+                        기본 바위만
+                    </button>
+                </div>
+            </section>
+
+            <!-- 1단계 전용 파라미터 -->
+            <section id="ctrl-stage-1" class="panel p-3.5 space-y-3">
+                <h2 class="text-xs font-bold text-sky-400 uppercase tracking-wider">1단계: 광흡수 &amp; 1D 스크롤</h2>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">적색광 흡수율 (σ_R)</span>
+                        <span id="val-sigma-r" class="font-mono text-rose-400">1.90 m⁻¹</span>
+                    </div>
+                    <input type="range" id="slider-sigma-r" min="0.2" max="3.8" step="0.05" value="1.90">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">청록광 흡수율 (σ_GB)</span>
+                        <span id="val-sigma-gb" class="font-mono text-cyan-400">0.48 m⁻¹</span>
+                    </div>
+                    <input type="range" id="slider-sigma-gb" min="0.1" max="1.6" step="0.05" value="0.48">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">프레넬 하늘 반사 강도</span>
+                        <span id="val-fresnel" class="font-mono text-sky-300">0.55</span>
+                    </div>
+                    <input type="range" id="slider-fresnel" min="0.0" max="1.0" step="0.05" value="0.55">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">단순 1D UV 스크롤 속도</span>
+                        <span id="val-scroll-1d" class="font-mono text-orange-400">1.00x</span>
+                    </div>
+                    <input type="range" id="slider-scroll-1d" min="0.0" max="2.5" step="0.1" value="1.0">
+                </div>
+                <label class="flex items-center justify-between text-xs text-slate-300 pt-1 cursor-pointer">
+                    <span>1D 스크롤 화살표(주황) 표시</span>
+                    <input type="checkbox" id="chk-s1-arrows" checked class="accent-sky-400 w-4 h-4">
+                </label>
+            </section>
+
+            <!-- 2단계 전용 파라미터 -->
+            <section id="ctrl-stage-2" style="display:none;" class="panel p-3.5 space-y-3">
+                <h2 class="text-xs font-bold text-sky-400 uppercase tracking-wider">2단계: 플로우 맵 &amp; 2-Phase</h2>
+                <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-slate-200">2-Phase 교차 블렌딩</span>
+                        <button id="btn-toggle-2phase" class="px-2.5 py-1 rounded text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
+                            ON (끊김 없음)
+                        </button>
+                    </div>
+                    <p id="hint-2phase" class="text-[11px] text-slate-400 leading-relaxed">
+                        두 위상(0.5 주기 차이)의 리플을 교차 페이드하여 UV가 무한히 늘어나는 현상을 막습니다.
+                    </p>
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">플로우 리셋 주기 (T)</span>
+                        <span id="val-flow-period" class="font-mono text-sky-400">2.4 초</span>
+                    </div>
+                    <input type="range" id="slider-flow-period" min="1.0" max="5.0" step="0.2" value="2.4">
+                </div>
+                <label class="flex items-center justify-between text-xs text-slate-300 pt-1 cursor-pointer">
+                    <span>베이크된 유속 화살표(청록) 표시</span>
+                    <input type="checkbox" id="chk-s2-vectors" checked class="accent-sky-400 w-4 h-4">
+                </label>
+            </section>
+
+            <!-- 3단계 전용 파라미터 -->
+            <section id="ctrl-stage-3" style="display:none;" class="panel p-3.5 space-y-3">
+                <h2 class="text-xs font-bold text-sky-400 uppercase tracking-wider">3단계: 원·근거리 LOD 창</h2>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">근거리 시뮬레이션 반경 (R_in)</span>
+                        <span id="val-lod-rin" class="font-mono text-cyan-400">16 셀</span>
+                    </div>
+                    <input type="range" id="slider-lod-rin" min="8" max="30" step="1" value="16">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">전환 블렌딩 폭 (R_out - R_in)</span>
+                        <span id="val-lod-blend" class="font-mono text-amber-400">7 셀</span>
+                    </div>
+                    <input type="range" id="slider-lod-blend" min="2" max="14" step="1" value="7">
+                </div>
+                <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-slate-200">경계 플로우 시딩 (Sponge)</span>
+                        <button id="btn-toggle-sponge" class="px-2.5 py-1 rounded text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
+                            ON (연속 유입)
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">
+                        OFF 시 점선 원 경계에서 파동이 갇혀 반사되고 원거리 플로우 맵과 불연속이 발생합니다.
+                    </p>
+                </div>
+            </section>
+
+            <!-- 4단계 전용 파라미터 -->
+            <section id="ctrl-stage-4" style="display:none;" class="panel p-3.5 space-y-3">
+                <h2 class="text-xs font-bold text-sky-400 uppercase tracking-wider">4단계: 2D 천수 방정식 (SWE)</h2>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">상류 유입 유속 배율</span>
+                        <span id="val-inflow" class="font-mono text-sky-400">1.15x</span>
+                    </div>
+                    <input type="range" id="slider-inflow" min="0.4" max="1.9" step="0.05" value="1.15">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">수면 중력파 복원력 (g)</span>
+                        <span id="val-swe-g" class="font-mono text-emerald-400">1.00x</span>
+                    </div>
+                    <input type="range" id="slider-swe-g" min="0.5" max="1.8" step="0.05" value="1.00">
+                </div>
+                <label class="flex items-center justify-between text-xs text-slate-300 pt-1 cursor-pointer">
+                    <span>2D 천수 입자(청록 점) 표시</span>
+                    <input type="checkbox" id="chk-s4-particles" checked class="accent-sky-400 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+                    <span>실시간 SWE 유속 화살표 표시</span>
+                    <input type="checkbox" id="chk-s4-vectors" class="accent-sky-400 w-4 h-4">
+                </label>
+            </section>
+
+            <!-- 5단계 전용 파라미터 -->
+            <section id="ctrl-stage-5" style="display:none;" class="panel p-3.5 space-y-3">
+                <h2 class="text-xs font-bold text-amber-400 uppercase tracking-wider">5단계: 수직 도약 &amp; 물보라</h2>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">수직 압력 변환율 (Vertical Gain)</span>
+                        <span id="val-vert-gain" class="font-mono text-amber-400">1.25x</span>
+                    </div>
+                    <input type="range" id="slider-vert-gain" min="0.0" max="2.4" step="0.05" value="1.25">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">탄도 낙하 중력 (Gravity)</span>
+                        <span id="val-ballistic-g" class="font-mono text-sky-400">9.8 m/s²</span>
+                    </div>
+                    <input type="range" id="slider-ballistic-g" min="4.0" max="18.0" step="0.5" value="9.8">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">백색 포말(Foam) 생성 강도</span>
+                        <span id="val-foam-gain" class="font-mono text-white">1.15x</span>
+                    </div>
+                    <input type="range" id="slider-foam-gain" min="0.0" max="2.2" step="0.05" value="1.15">
+                </div>
+            </section>
+
+        </aside>
+
+        <!-- 중앙 패널: 현재 단계 핵심 안내 + 고정 비율 듀얼 뷰 캔버스 + 동적 범례 -->
+        <section class="canvas-outer space-y-2.5">
+            <!-- 현재 단계 1줄 시각 가이드 -->
+            <div class="panel px-3.5 py-2.5 flex items-start gap-2.5">
+                <span id="banner-badge" class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 shrink-0 mt-0.5">
+                    STAGE 1
+                </span>
+                <p id="banner-desc" class="text-xs text-slate-300 leading-relaxed">
+                    수심에 따른 적색광 빠른 소멸로 얕은 강변은 모래빛, 깊은 중앙은 청록색을 띠지만, 주황색 1D 스크롤 화살표가 굽이치는 강둑과 회색 바위를 그대로 관통합니다.
+                </p>
+            </div>
+
+            <!-- 고정 비율 래퍼 (900 x 750 = 83.3333%) -->
+            <div id="canvas-wrap">
+                <canvas id="main-canvas"></canvas>
+            </div>
+
+            <!-- 현재 단계에 실제로 그려진 기호만 표시하는 동적 범례 -->
+            <div id="dynamic-legend" class="panel px-3.5 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300">
+            </div>
+        </section>
+
+        <!-- 우측 패널: 현재 단계 시각 요소 해석 및 실시간 진단 (비활성 단계는 display:none) -->
+        <aside class="space-y-3">
+
+            <!-- 1단계 우측 설명 카드 -->
+            <section id="info-stage-1" class="panel p-4 space-y-3.5">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-100">1. 수심 광흡수(Beer-Lambert) &amp; 단순 스크롤</h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                        하단 단면도의 <span class="text-rose-400 font-medium">R</span>·<span class="text-emerald-400 font-medium">G</span>·<span class="text-sky-400 font-medium">B</span> 수직 투과 막대는 절단선 최대 수심에서 살아남은 빛 에너지를 나타냅니다.
+                    </p>
+                </div>
+
+                <!-- 실시간 Beer-Lambert 투과율 미터 -->
+                <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800 space-y-2 font-mono text-xs">
+                    <div class="flex justify-between text-[11px] text-slate-400">
+                        <span>단면 최대 수심 지점 투과율</span>
+                        <span id="s1-depth-readout" class="text-sky-300">d = 1.80 m</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-12 text-rose-400 text-[11px]">적색 R</span>
+                            <div class="flex-1 h-2 bg-slate-800 rounded overflow-hidden">
+                                <div id="bar-trans-r" class="h-full bg-rose-500" style="width:10%"></div>
+                            </div>
+                            <span id="txt-trans-r" class="w-10 text-right text-[11px] text-slate-300">10%</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-12 text-emerald-400 text-[11px]">녹색 G</span>
+                            <div class="flex-1 h-2 bg-slate-800 rounded overflow-hidden">
+                                <div id="bar-trans-g" class="h-full bg-emerald-400" style="width:55%"></div>
+                            </div>
+                            <span id="txt-trans-g" class="w-10 text-right text-[11px] text-slate-300">55%</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-12 text-sky-400 text-[11px]">청색 B</span>
+                            <div class="flex-1 h-2 bg-slate-800 rounded overflow-hidden">
+                                <div id="bar-trans-b" class="h-full bg-sky-400" style="width:72%"></div>
+                            </div>
+                            <span id="txt-trans-b" class="w-10 text-right text-[11px] text-slate-300">72%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+                    <div class="p-2.5 rounded bg-slate-900/90 border-l-2 border-cyan-400">
+                        <strong class="text-cyan-300">얕은 모래톱 vs 깊은 협곡:</strong> 적색광(<code class="text-rose-300">exp(-σ_R·d)</code>)이 가장 먼저 흡수되어 얕은 강가는 바닥 모래색이 비치고 깊은 중앙 골짜기는 에메랄드·청색만 남습니다.
+                    </div>
+                    <div class="p-2.5 rounded bg-rose-950/30 border-l-2 border-orange-400">
+                        <strong class="text-orange-300">현재 화면의 한계 (주황 화살표):</strong> 단일 방향(+X)으로 노멀 UV를 스크롤하므로 물결이 S자 강둑과 회색 암반을 우회하지 못하고 그대로 뚫고 지나갑니다.
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2단계 우측 설명 카드 -->
+            <section id="info-stage-2" style="display:none;" class="panel p-4 space-y-3.5">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-100">2. 플로우 맵 (2-Phase Ping-Pong UV)</h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                        지형에 맞춰 미리 구운 <span class="text-cyan-300 font-medium">청록색 2D 속도장</span>을 따라 물결을 흘려보내되, 반 주기 어긋난 두 텍스처 위상을 번갈아 블렌딩합니다.
+                    </p>
+                </div>
+
+                <!-- 실시간 2-Phase 교차 가중치 모니터 -->
+                <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800 space-y-2 font-mono text-xs">
+                    <div class="flex justify-between text-[11px] text-slate-400">
+                        <span>실시간 UV 위상 상태</span>
+                        <span id="s2-mode-badge" class="text-emerald-400">2-Phase 활성</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-16 text-sky-300 text-[11px]">Phase 0</span>
+                            <div class="flex-1 h-2 bg-slate-800 rounded overflow-hidden">
+                                <div id="bar-phase0" class="h-full bg-sky-400" style="width:30%"></div>
+                            </div>
+                            <span id="txt-phase0" class="w-12 text-right text-[11px] text-slate-300">0.30</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-16 text-indigo-300 text-[11px]">Phase 1</span>
+                            <div class="flex-1 h-2 bg-slate-800 rounded overflow-hidden">
+                                <div id="bar-phase1" class="h-full bg-indigo-400" style="width:80%"></div>
+                            </div>
+                            <span id="txt-phase1" class="w-12 text-right text-[11px] text-slate-300">0.80</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-16 text-emerald-300 text-[11px]">블렌딩 w</span>
+                            <div class="flex-1 h-2 bg-slate-800 rounded overflow-hidden">
+                                <div id="bar-phase-w" class="h-full bg-emerald-400" style="width:40%"></div>
+                            </div>
+                            <span id="txt-phase-w" class="w-12 text-right text-[11px] text-slate-300">0.40</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+                    <div class="p-2.5 rounded bg-slate-900/90 border-l-2 border-emerald-400">
+                        <strong class="text-emerald-300">교차 블렌딩 ON vs OFF 실험:</strong> 좌측 버튼을 <strong>OFF</strong>로 끄면 <code class="text-sky-300">Phase 0</code> 오프셋이 계속 커져 강변 전단층의 물결 무늬가 길게 찢어지듯 늘어납니다.
+                    </div>
+                    <div class="p-2.5 rounded bg-rose-950/30 border-l-2 border-amber-400">
+                        <strong class="text-amber-300">현재 화면의 한계 (주황 링 동적 바위):</strong> 청록 화살표는 정적 회색 바위는 돌아가지만, 드래그 가능한 <strong>주황 링 동적 바위</strong>는 전혀 인식하지 못하고 관통하며 단면도 수면 높이도 평평하게 고정됩니다.
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3단계 우측 설명 카드 -->
+            <section id="info-stage-3" style="display:none;" class="panel p-4 space-y-3.5">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-100">3. 원거리 플로우 맵 ↔ 근거리 시뮬레이션 전환</h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                        카메라 주변 <span class="text-cyan-300 font-medium">실선 원(R_in)</span> 내부만 실시간 천수 격자와 입자를 풀고, <span class="text-amber-300 font-medium">점선 원(R_out)</span> 사이에서 원거리 플로우 맵과 부드럽게 블렌딩합니다.
+                    </p>
+                </div>
+
+                <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800 space-y-2 font-mono text-xs">
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">전체 강줄기 대비 연산 절감:</span>
+                        <span id="s3-saving-pct" class="text-emerald-400 font-bold">86.4% 절감</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-800 rounded overflow-hidden flex">
+                        <div id="bar-lod-sim" class="h-full bg-cyan-400" style="width:14%"></div>
+                        <div id="bar-lod-flow" class="h-full bg-slate-700" style="width:86%"></div>
+                    </div>
+                    <div class="flex justify-between text-[10px] text-slate-400">
+                        <span class="text-cyan-300">■ 근거리 실시간 SWE</span>
+                        <span>■ 원거리 비용 0 Flow Map</span>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+                    <div class="p-2.5 rounded bg-slate-900/90 border-l-2 border-cyan-400">
+                        <strong class="text-cyan-300">직접 드래그 확인:</strong> <strong>카메라 시뮬레이션 창</strong>을 주황 링 동적 바위 위로 옮기면 바위 주변에 실시간 선수파와 우회류가 켜지고, 원을 멀리 치우면 즉시 정적 플로우 맵으로 돌아갑니다.
+                    </div>
+                    <div class="p-2.5 rounded bg-slate-900/90 border-l-2 border-amber-400">
+                        <strong class="text-amber-300">단면도 전환 구간 표시:</strong> 하단 단면도의 청록·주황 수직 점선 구간 안에서 실시간 수면 파동이 원거리 평형 수면으로 이음새 없이 감쇠됩니다.
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4단계 우측 설명 카드 -->
+            <section id="info-stage-4" style="display:none;" class="panel p-4 space-y-3.5">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-100">4. 천수 방정식 &amp; 2D 천수 입자 (SWE)</h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                        지형 고도 <code class="text-slate-300">b(x,y)</code> 위에서 수심 <code class="text-sky-300">h</code>와 2D 수평 유속 <code class="text-cyan-300">(u,v)</code>를 실시간 적분하여 동적 바위 우회류와 협곡 가속을 만듭니다.
+                    </p>
+                </div>
+
+                <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800 grid grid-cols-2 gap-2 font-mono text-xs">
+                    <div class="p-2 rounded bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-400">바위 전면 수위 상승</div>
+                        <div id="s4-bow-rise" class="text-sky-400 font-bold text-sm mt-0.5">+0.24 m</div>
+                    </div>
+                    <div class="p-2 rounded bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-400">최대 수평 유속 |u|</div>
+                        <div id="s4-max-speed" class="text-emerald-400 font-bold text-sm mt-0.5">3.40 m/s</div>
+                    </div>
+                    <div class="p-2 rounded bg-slate-900 border border-slate-800 col-span-2 flex justify-between items-center">
+                        <span class="text-[11px] text-slate-400">입자 수직 속도 자유도 (v_z)</span>
+                        <span class="text-rose-400 font-bold">0.00 m/s (수면 구속)</span>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+                    <div class="p-2.5 rounded bg-slate-900/90 border-l-2 border-sky-400">
+                        <strong class="text-sky-300">선수파 상승 &amp; 병목 가속:</strong> 하단 단면도에서 동적 바위 왼쪽(상류)의 파란 수면선이 차오르고 양옆으로 청록 입자들이 빠르게 우회합니다.
+                    </div>
+                    <div class="p-2.5 rounded bg-rose-950/30 border-l-2 border-rose-400">
+                        <strong class="text-rose-300">현재 화면의 한계 (단일 높이장 구속):</strong> 수직 가속도를 무시하는 2D 정역학 가정 때문에 빠른 급류가 바위 절벽에 정면충돌해도 <strong>청록 점들이 수면 선(z = b + h) 위에만 달라붙어 공중으로 튀어 오르지 못합니다.</strong>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5단계 우측 설명 카드 + 전체 단계 요약 비교 -->
+            <section id="info-stage-5" style="display:none;" class="panel p-4 space-y-3.5">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-100">5. 수직 운동 확장 &amp; 물보라·포말 재결합</h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                        바위 경사면 충돌 및 유속 급수렴 구간에서 수평 운동량이 <span class="text-amber-300 font-medium">수직 도약 속도(+v_z)</span>로 변환되어 입자가 수면 위로 포물선 비행을 수행합니다.
+                    </p>
+                </div>
+
+                <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800 grid grid-cols-3 gap-1.5 font-mono text-xs">
+                    <div class="p-2 rounded bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-400">공중 도약 입자</div>
+                        <div id="s5-air-count" class="text-amber-400 font-bold mt-0.5">0 개</div>
+                    </div>
+                    <div class="p-2 rounded bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-400">최대 도약 높이</div>
+                        <div id="s5-max-jump" class="text-sky-300 font-bold mt-0.5">+0.00 m</div>
+                    </div>
+                    <div class="p-2 rounded bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-400">하류 포말 면적</div>
+                        <div id="s5-foam-cov" class="text-white font-bold mt-0.5">0.0%</div>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+                    <div class="p-2.5 rounded bg-slate-900/90 border-l-2 border-amber-400">
+                        <strong class="text-amber-300">단면도 공중 탄도 아치(황백색 점):</strong> 바위 상류 면을 때린 입자들이 바위 봉우리 위로 솟구쳐 날아간 뒤 중력(<code class="text-sky-300">-g</code>)으로 낙하하며 착수 지점에 2차 잔물결과 흰 포말 줄기를 남깁니다.
+                    </div>
+                </div>
+
+                <!-- 1~5단계 핵심 기능 비교 요약표 -->
+                <div class="pt-1">
+                    <div class="text-[11px] font-bold text-slate-300 mb-1.5">1~5단계 시각·물리 특성 비교</div>
+                    <div class="overflow-x-auto rounded border border-slate-800">
+                        <table class="w-full text-[11px] text-left border-collapse">
+                            <thead class="bg-slate-900 text-slate-400">
+                                <tr>
+                                    <th class="py-1.5 px-2">단계</th>
+                                    <th class="py-1.5 px-1.5 text-center">지형 흐름</th>
+                                    <th class="py-1.5 px-1.5 text-center">동적 바위</th>
+                                    <th class="py-1.5 px-1.5 text-center">공중 물보라</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800/80 bg-slate-950/60 text-slate-300">
+                                <tr>
+                                    <td class="py-1 px-2">1. 기본 셰이더</td>
+                                    <td class="py-1 px-1.5 text-center text-rose-400">✕ 직진</td>
+                                    <td class="py-1 px-1.5 text-center text-rose-400">✕</td>
+                                    <td class="py-1 px-1.5 text-center text-rose-400">✕</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-1 px-2">2. 플로우 맵</td>
+                                    <td class="py-1 px-1.5 text-center text-emerald-400">○ 정적만</td>
+                                    <td class="py-1 px-1.5 text-center text-rose-400">✕ 관통</td>
+                                    <td class="py-1 px-1.5 text-center text-rose-400">✕</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-1 px-2">3. 하이브리드 LOD</td>
+                                    <td class="py-1 px-1.5 text-center text-emerald-400">○ 전역</td>
+                                    <td class="py-1 px-1.5 text-center text-cyan-400">○ 창 내부</td>
+                                    <td class="py-1 px-1.5 text-center text-rose-400">✕</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-1 px-2">4. 2D 천수(SWE)</td>
+                                    <td class="py-1 px-1.5 text-center text-emerald-400">○ 실시간</td>
+                                    <td class="py-1 px-1.5 text-center text-emerald-400">○ 우회류</td>
+                                    <td class="py-1 px-1.5 text-center text-rose-400">✕ 수면구속</td>
+                                </tr>
+                                <tr class="bg-amber-500/10">
+                                    <td class="py-1 px-2 font-semibold text-amber-300">5. 수직 운동 확장</td>
+                                    <td class="py-1 px-1.5 text-center text-emerald-400">○ 실시간</td>
+                                    <td class="py-1 px-1.5 text-center text-emerald-400">○ 우회류</td>
+                                    <td class="py-1 px-1.5 text-center text-amber-300 font-bold">● 탄도+포말</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+        </aside>
+    </main>
+
+    <script>
+    (() => {
+        'use strict';
+
+        // =====================================================================
+        // 1. 논리 좌표계 & 격자 상수 (900 x 750 -> padding-bottom: 83.3333%)
+        // =====================================================================
+        const LOGICAL_W = 900;
+        const LOGICAL_H = 750;
+        const TOP_W = 900;
+        const TOP_H = 480;         // 120 * 7.5 = 900, 64 * 7.5 = 480 (1:1 정방형 셀)
+        const DIVIDER_H = 26;
+        const BOT_Y = TOP_H + DIVIDER_H; // 506
+        const BOT_H = LOGICAL_H - BOT_Y; // 244
+
+        const NX = 120;
+        const NY = 64;
+        const NCELLS = NX * NY;
+        const CELL_PX = TOP_W / NX; // 7.5
+
+        // 픽셀 셰이딩 오프스크린 버퍼 (2x 해상도: 240 x 128)
+        const PIX_W = 240;
+        const PIX_H = 128;
+        const WATER_DATUM = 2.40;  // 평형 수면 기준 고도 (m)
+
+        const canvas = document.getElementById('main-canvas');
+        const wrap = document.getElementById('canvas-wrap');
+        const ctx = canvas.getContext('2d');
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = PIX_W;
+        offCanvas.height = PIX_H;
+        const offCtx = offCanvas.getContext('2d');
+        const offImg = offCtx.createImageData(PIX_W, PIX_H);
+        const offPixels = new Uint32Array(offImg.data.buffer);
+
+        // =====================================================================
+        // 2. 상태 및 단계별 파라미터
+        // =====================================================================
+        const state = {
+            stage: 1,
+            preset: 'meander',
+            tool: 'slice',
+            playing: true,
+            time: 0,
+
+            // Stage 1
+            sigmaR: 1.90,
+            sigmaGB: 0.48,
+            fresnel: 0.55,
+            scroll1D: 1.0,
+            showS1Arrows: true,
+
+            // Stage 2
+            twoPhaseOn: true,
+            flowPeriod: 2.4,
+            showS2Vectors: true,
+
+            // Stage 3
+            camX: 60.0,
+            camY: 32.0,
+            lodRin: 16.0,
+            lodBlend: 7.0,
+            spongeOn: true,
+
+            // Stage 4
+            inflowScale: 1.15,
+            sweGScale: 1.00,
+            showS4Particles: true,
+            showS4Vectors: false,
+
+            // Stage 5
+            vertGain: 1.25,
+            ballisticG: 9.8,
+            foamGain: 1.15,
+
+            // 단면 절단선 A -> B (격자 좌표 0..NX, 0..NY)
+            sliceA: { x: 26, y: 27 },
+            sliceB: { x: 92, y: 36 },
+
+            // 정적 바위(플로우 맵에 베이크됨) & 동적 바위(사용자 드래그/추가)
+            staticRocks: [],
+            dynamicRocks: [],
+            selectedRockIdx: 0
+        };
+
+        // =====================================================================
+        // 3. 시뮬레이션 버퍼 (TypedArrays)
+        // =====================================================================
+        const bedStatic   = new Float32Array(NCELLS); // 정적 강바닥 + 정적 바위 고도
+        const bedTotal    = new Float32Array(NCELLS); // 정적 바닥 + 동적 바위 배제 고도
+        const staticSolid = new Uint8Array(NCELLS);   // 정적 바위 코어 마스크
+        const totalSolid  = new Uint8Array(NCELLS);   // 정적 + 동적 바위 코어 마스크
+        const hEq         = new Float32Array(NCELLS); // 평형 수심 max(0, WATER_DATUM - bedStatic)
+        const bakedU      = new Float32Array(NCELLS); // 베이크된 2D 플로우 맵 U
+        const bakedV      = new Float32Array(NCELLS); // 베이크된 2D 플로우 맵 V
+        const bedTint     = new Float32Array(NCELLS); // 강바닥 자갈/모래 노이즈 텍스처
+
+        // Staggered Grid SWE 상태
+        const hGrid    = new Float32Array(NCELLS);
+        const hNext    = new Float32Array(NCELLS);
+        const uFace    = new Float32Array((NX + 1) * NY);
+        const vFace    = new Float32Array(NX * (NY + 1));
+        const uNext    = new Float32Array((NX + 1) * NY);
+        const vNext    = new Float32Array(NX * (NY + 1));
+        const ucGrid   = new Float32Array(NCELLS);
+        const vcGrid   = new Float32Array(NCELLS);
+        const divGrid  = new Float32Array(NCELLS);
+        const foamGrid = new Float32Array(NCELLS);
+        const foamNext = new Float32Array(NCELLS);
+        const activeMask = new Uint8Array(NCELLS);
+
+        // 타일링 가능한 128x128 절차적 수면 리플 노멀/하이라이트 LUT
+        const LUT_SIZE = 128;
+        const rippleLUTX = new Float32Array(LUT_SIZE * LUT_SIZE);
+        const rippleLUTY = new Float32Array(LUT_SIZE * LUT_SIZE);
+        const rippleGlint = new Float32Array(LUT_SIZE * LUT_SIZE);
+
+        function buildRippleLUT() {
+            const k = (2 * Math.PI) / LUT_SIZE;
+            for (let y = 0; y < LUT_SIZE; y++) {
+                for (let x = 0; x < LUT_SIZE; x++) {
+                    const fx = x * k;
+                    const fy = y * k;
+                    const h1 = Math.sin(fx * 3 + fy * 1) * 0.45
+                             + Math.cos(fx * 2 - fy * 4) * 0.35
+                             + Math.sin(fx * 6 + fy * 5 + 1.1) * 0.18
+                             + Math.cos(fx * 8 - fy * 7 + 2.3) * 0.12;
+                    const dx = (3 * Math.cos(fx * 3 + fy * 1) * 0.45
+                              - 2 * Math.sin(fx * 2 - fy * 4) * 0.35
+                              + 6 * Math.cos(fx * 6 + fy * 5 + 1.1) * 0.18) * 0.22;
+                    const dy = (1 * Math.cos(fx * 3 + fy * 1) * 0.45
+                              + 4 * Math.sin(fx * 2 - fy * 4) * 0.35
+                              + 5 * Math.cos(fx * 6 + fy * 5 + 1.1) * 0.18) * 0.22;
+                    const idx = y * LUT_SIZE + x;
+                    rippleLUTX[idx] = dx;
+                    rippleLUTY[idx] = dy;
+                    rippleGlint[idx] = Math.max(0, h1);
+                }
+            }
+        }
+        buildRippleLUT();
+
+        function sampleRipple(u, v) {
+            const su = ((u % LUT_SIZE) + LUT_SIZE) % LUT_SIZE;
+            const sv = ((v % LUT_SIZE) + LUT_SIZE) % LUT_SIZE;
+            const x0 = su | 0;
+            const y0 = sv | 0;
+            const x1 = (x0 + 1) & 127;
+            const y1 = (y0 + 1) & 127;
+            const tx = su - x0;
+            const ty = sv - y0;
+
+            const i00 = y0 * LUT_SIZE + x0;
+            const i10 = y0 * LUT_SIZE + x1;
+            const i01 = y1 * LUT_SIZE + x0;
+            const i11 = y1 * LUT_SIZE + x1;
+
+            const w00 = (1 - tx) * (1 - ty);
+            const w10 = tx * (1 - ty);
+            const w01 = (1 - tx) * ty;
+            const w11 = tx * ty;
+
+            return {
+                nx: rippleLUTX[i00] * w00 + rippleLUTX[i10] * w10 + rippleLUTX[i01] * w01 + rippleLUTX[i11] * w11,
+                ny: rippleLUTY[i00] * w00 + rippleLUTY[i10] * w10 + rippleLUTY[i01] * w01 + rippleLUTY[i11] * w11,
+                gl: rippleGlint[i00] * w00 + rippleGlint[i10] * w10 + rippleGlint[i01] * w01 + rippleGlint[i11] * w11
+            };
+        }
+
+        // =====================================================================
+        // 4. 천수 입자 풀 (최대 900개)
+        // =====================================================================
+        const MAX_PARTICLES = 900;
+        const particles = [];
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+            particles.push({
+                x: 0, y: 0, z: WATER_DATUM,
+                vx: 0, vy: 0, vz: 0,
+                airborne: false,
+                foam: 0,
+                active: false
+            });
+        }
+
+        // =====================================================================
+        // 5. 계곡 지형 & 베이크된 플로우 맵 생성
+        // =====================================================================
+        function getCenterline(x, preset) {
+            if (preset === 'meander') {
+                const cy = 32.0 + 11.5 * Math.sin(x * 0.062 - 0.55);
+                const dcy = 11.5 * 0.062 * Math.cos(x * 0.062 - 0.55);
+                const halfW = 13.0 + 1.8 * Math.cos(x * 0.09);
+                return { cy, dcy, halfW, maxDepth: 2.05 };
+            } else if (preset === 'rapids') {
+                const cy = 32.0 + 5.5 * Math.sin(x * 0.052);
+                const dcy = 5.5 * 0.052 * Math.cos(x * 0.052);
+                const halfW = 16.5 + 1.4 * Math.sin(x * 0.08 + 1.0);
+                return { cy, dcy, halfW, maxDepth: 1.65 };
+            } else {
+                // bottleneck
+                const cy = 32.0 + 4.0 * Math.sin(x * 0.048 - 0.3);
+                const dcy = 4.0 * 0.048 * Math.cos(x * 0.048 - 0.3);
+                const pinch = Math.exp(-Math.pow((x - 56) / 15.0, 2));
+                const halfW = 17.5 - 10.2 * pinch;
+                const maxDepth = 1.85 + 0.55 * Math.exp(-Math.pow((x - 76) / 14.0, 2));
+                return { cy, dcy, halfW, maxDepth };
+            }
+        }
+
+        function rockDomeHeight(x, y, rock) {
+            const dx = x - rock.x;
+            const dy = y - rock.y;
+            const d2 = dx * dx + dy * dy;
+            const rOuter = rock.r + 1.35;
+            if (d2 >= rOuter * rOuter) return -999;
+            const d = Math.sqrt(d2);
+            if (d <= rock.r) {
+                const norm = d / Math.max(0.1, rock.r);
+                return WATER_DATUM + rock.crest * Math.sqrt(Math.max(0, 1 - norm * norm * 0.72));
+            }
+            const t = 1 - (d - rock.r) / 1.35;
+            return (WATER_DATUM - 0.35) * t + (WATER_DATUM - 1.8) * (1 - t);
+        }
+
+        function rebuildDynamicBedAndSolids() {
+            for (let y = 0; y < NY; y++) {
+                for (let x = 0; x < NX; x++) {
+                    const i = y * NX + x;
+                    let b = bedStatic[i];
+                    let sol = staticSolid[i];
+
+                    // 동적 바위는 3~5단계에서만 실제 물리 지형/충돌체로 반영! (2단계에서는 플로우 맵이 무시함을 시연)
+                    if (state.stage >= 3) {
+                        for (let r = 0; r < state.dynamicRocks.length; r++) {
+                            const rk = state.dynamicRocks[r];
+                            const dx = (x + 0.5) - rk.x;
+                            const dy = (y + 0.5) - rk.y;
+                            const dist = Math.hypot(dx, dy);
+                            if (dist < rk.r) {
+                                sol = 1;
+                            }
+                            const rh = rockDomeHeight(x + 0.5, y + 0.5, rk);
+                            if (rh > b) b = rh;
+                        }
+                    }
+                    bedTotal[i] = b;
+                    totalSolid[i] = sol;
+                    if (sol && state.stage >= 3) {
+                        hGrid[i] = 0;
+                    }
+                }
+            }
+        }
+
+        function alignSliceLongitudinal() {
+            const rk = state.dynamicRocks[0] || state.staticRocks[0] || { x: 58, y: 32 };
+            const clL = getCenterline(Math.max(12, rk.x - 32), state.preset);
+            const clR = getCenterline(Math.min(NX - 12, rk.x + 32), state.preset);
+            state.sliceA.x = Math.max(10, rk.x - 32);
+            state.sliceA.y = 0.55 * rk.y + 0.45 * clL.cy;
+            state.sliceB.x = Math.min(NX - 10, rk.x + 32);
+            state.sliceB.y = 0.55 * rk.y + 0.45 * clR.cy;
+        }
+
+        function alignSliceCross() {
+            const xMid = state.dynamicRocks[0] ? Math.max(22, state.dynamicRocks[0].x - 10) : 52;
+            const cl = getCenterline(xMid, state.preset);
+            state.sliceA.x = xMid - 3;
+            state.sliceA.y = Math.max(4, cl.cy - cl.halfW - 4);
+            state.sliceB.x = xMid + 3;
+            state.sliceB.y = Math.min(NY - 4, cl.cy + cl.halfW + 4);
+        }
+
+        function buildValleyPreset(preset) {
+            state.preset = preset;
+            if (preset === 'meander') {
+                state.staticRocks = [
+                    { x: 34, y: 39.5, r: 3.6, crest: 0.95 },
+                    { x: 85, y: 24.0, r: 4.0, crest: 1.05 }
+                ];
+                state.dynamicRocks = [
+                    { x: 59, y: 32.5, r: 4.3, crest: 1.10 }
+                ];
+                state.camX = 59;
+                state.camY = 32.5;
+            } else if (preset === 'rapids') {
+                state.staticRocks = [
+                    { x: 28, y: 29.0, r: 3.3, crest: 0.90 },
+                    { x: 47, y: 40.5, r: 3.8, crest: 1.00 },
+                    { x: 74, y: 25.5, r: 3.6, crest: 0.95 },
+                    { x: 95, y: 36.0, r: 3.4, crest: 0.90 }
+                ];
+                state.dynamicRocks = [
+                    { x: 56, y: 32.0, r: 4.2, crest: 1.10 },
+                    { x: 82, y: 35.5, r: 3.5, crest: 0.95 }
+                ];
+                state.camX = 58;
+                state.camY = 33;
+            } else {
+                // bottleneck
+                state.staticRocks = [
+                    { x: 30, y: 27.0, r: 3.5, crest: 0.95 },
+                    { x: 55, y: 22.8, r: 3.2, crest: 1.15 },
+                    { x: 57, y: 38.8, r: 3.2, crest: 1.15 }
+                ];
+                state.dynamicRocks = [
+                    { x: 65, y: 31.0, r: 4.0, crest: 1.10 }
+                ];
+                state.camX = 63;
+                state.camY = 31;
+            }
+            state.selectedRockIdx = 0;
+
+            // 1) 정적 강바닥 지형 생성
+            for (let y = 0; y < NY; y++) {
+                for (let x = 0; x < NX; x++) {
+                    const i = y * NX + x;
+                    const cx = x + 0.5;
+                    const cyPos = y + 0.5;
+                    const cl = getCenterline(cx, preset);
+
+                    // 곡류 바깥쪽이 더 깊은 비대칭 협곡 단면 (Thalweg)
+                    const bendBias = Math.max(-0.35, Math.min(0.35, -cl.dcy * 0.45));
+                    const signedNorm = (cyPos - cl.cy) / cl.halfW;
+                    const shifted = signedNorm - bendBias * (1 - Math.min(1, signedNorm * signedNorm));
+                    const rNorm = Math.abs(shifted);
+
+                    let bed;
+                    if (rNorm < 1.0) {
+                        const profile = Math.pow(1.0 - rNorm * rNorm, 0.72);
+                        bed = WATER_DATUM - cl.maxDepth * profile;
+                    } else {
+                        bed = WATER_DATUM + Math.min(2.2, Math.pow(rNorm - 1.0, 0.88) * 2.15);
+                    }
+
+                    // 자연스러운 강바닥 자갈/암반 미세 기복
+                    const pebble = 0.06 * Math.sin(cx * 0.7 + cyPos * 0.9) + 0.04 * Math.cos(cx * 1.3 - cyPos * 1.1);
+                    bed += pebble;
+                    bedTint[i] = 0.5 + 0.5 * Math.sin(cx * 1.7 + cyPos * 2.1) * Math.cos(cx * 1.1 - cyPos * 1.6);
+
+                    let sSolid = 0;
+                    for (let r = 0; r < state.staticRocks.length; r++) {
+                        const rk = state.staticRocks[r];
+                        const dist = Math.hypot(cx - rk.x, cyPos - rk.y);
+                        if (dist < rk.r) sSolid = 1;
+                        const rh = rockDomeHeight(cx, cyPos, rk);
+                        if (rh > bed) bed = rh;
+                    }
+
+                    bedStatic[i] = bed;
+                    staticSolid[i] = sSolid;
+                    hEq[i] = sSolid ? 0 : Math.max(0, WATER_DATUM - bed);
+                }
+            }
+
+            // 2) 정적 지형 & 정적 바위 우회 포텐셜 플로우 맵 베이킹
+            const refHalfW = 13.5;
+            for (let y = 0; y < NY; y++) {
+                for (let x = 0; x < NX; x++) {
+                    const i = y * NX + x;
+                    if (hEq[i] <= 0.02 || staticSolid[i]) {
+                        bakedU[i] = 0;
+                        bakedV[i] = 0;
+                        continue;
+                    }
+                    const cx = x + 0.5;
+                    const cyPos = y + 0.5;
+                    const cl = getCenterline(cx, preset);
+
+                    // 연속 방정식(좁은 병목에서 유속 증가) + 수심 마찰 프로파일
+                    const invLen = 1.0 / Math.hypot(1.0, cl.dcy);
+                    const tx = invLen;
+                    const ty = cl.dcy * invLen;
+                    const widthBoost = Math.min(2.1, Math.max(0.72, refHalfW / cl.halfW));
+                    const depthFactor = Math.min(1.25, Math.pow(hEq[i] / 1.35, 0.42));
+                    const baseSpd = 2.05 * widthBoost * depthFactor;
+
+                    let vx = tx * baseSpd;
+                    let vy = ty * baseSpd;
+
+                    // 정적 바위 주변 2D 실린더 포텐셜 우회류 합성
+                    for (let r = 0; r < state.staticRocks.length; r++) {
+                        const rk = state.staticRocks[r];
+                        const dx = cx - rk.x;
+                        const dy = cyPos - rk.y;
+                        const dist = Math.hypot(dx, dy);
+                        const R = rk.r + 0.85;
+                        if (dist > 0.05 && dist < R * 3.4) {
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            const ratio2 = Math.min(0.96, (R * R) / (dist * dist));
+                            const falloff = 1.0 - Math.max(0, (dist - R) / (R * 2.4));
+                            const vDotN = vx * nx + vy * ny;
+                            vx -= falloff * ratio2 * (2 * vDotN * nx - vx * 0.15);
+                            vy -= falloff * ratio2 * (2 * vDotN * ny - vy * 0.15);
+                        }
+                    }
+
+                    bakedU[i] = vx;
+                    bakedV[i] = vy;
+                }
+            }
+
+            resetWaterAndParticles();
+            alignSliceLongitudinal();
+        }
+
+        function resetWaterAndParticles() {
+            rebuildDynamicBedAndSolids();
+            for (let y = 0; y < NY; y++) {
+                for (let x = 0; x < NX; x++) {
+                    const i = y * NX + x;
+                    hGrid[i] = totalSolid[i] ? 0 : Math.max(0, WATER_DATUM - bedTotal[i]);
+                    ucGrid[i] = totalSolid[i] ? 0 : bakedU[i] * state.inflowScale;
+                    vcGrid[i] = totalSolid[i] ? 0 : bakedV[i] * state.inflowScale;
+                    divGrid[i] = 0;
+                    foamGrid[i] = 0;
+                }
+            }
+            for (let y = 0; y < NY; y++) {
+                for (let x = 0; x <= NX; x++) {
+                    const xl = Math.max(0, x - 1);
+                    const xr = Math.min(NX - 1, x);
+                    const il = y * NX + xl;
+                    const ir = y * NX + xr;
+                    uFace[y * (NX + 1) + x] = (totalSolid[il] || totalSolid[ir])
+                        ? 0
+                        : 0.5 * (ucGrid[il] + ucGrid[ir]);
+                }
+            }
+            for (let y = 0; y <= NY; y++) {
+                for (let x = 0; x < NX; x++) {
+                    const yt = Math.max(0, y - 1);
+                    const yb = Math.min(NY - 1, y);
+                    const it = yt * NX + x;
+                    const ib = yb * NX + x;
+                    vFace[y * NX + x] = (totalSolid[it] || totalSolid[ib])
+                        ? 0
+                        : 0.5 * (vcGrid[it] + vcGrid[ib]);
+                }
+            }
+            seedAllParticles();
+        }
+
+        function respawnParticle(pt, randomAcrossDomain) {
+            const isLod = (state.stage === 3);
+            const rOut = state.lodRin + state.lodBlend;
+
+            for (let tries = 0; tries < 24; tries++) {
+                let px, py;
+                if (isLod) {
+                    if (randomAcrossDomain) {
+                        const ang = Math.random() * Math.PI * 2;
+                        const rad = Math.sqrt(Math.random()) * (rOut - 1.0);
+                        px = state.camX + Math.cos(ang) * rad;
+                        py = state.camY + Math.sin(ang) * rad;
+                    } else {
+                        // 카메라 원의 상류 반원 호에서 유입 스폰
+                        const ang = Math.PI * (0.55 + Math.random() * 0.9);
+                        const rad = rOut - 1.2 - Math.random() * 1.5;
+                        px = state.camX + Math.cos(ang) * rad;
+                        py = state.camY + Math.sin(ang) * rad;
+                    }
+                } else {
+                    px = randomAcrossDomain ? (2 + Math.random() * (NX - 5)) : (1.5 + Math.random() * 3.5);
+                    const cl = getCenterline(px, state.preset);
+                    py = cl.cy + (Math.random() * 2 - 1) * (cl.halfW * 0.86);
+                }
+
+                const gx = px | 0;
+                const gy = py | 0;
+                if (gx < 1 || gx >= NX - 1 || gy < 1 || gy >= NY - 1) continue;
+                const idx = gy * NX + gx;
+                if (totalSolid[idx] || hGrid[idx] < 0.14) continue;
+
+                pt.x = px;
+                pt.y = py;
+                pt.z = bedTotal[idx] + hGrid[idx];
+                pt.vx = ucGrid[idx];
+                pt.vy = vcGrid[idx];
+                pt.vz = 0;
+                pt.airborne = false;
+                pt.foam = 0;
+                pt.active = true;
+                return;
+            }
+            pt.active = false;
+        }
+
+        function seedAllParticles() {
+            const targetCount = (state.stage === 3) ? 210 : MAX_PARTICLES;
+            for (let i = 0; i < MAX_PARTICLES; i++) {
+                if (i < targetCount) {
+                    respawnParticle(particles[i], true);
+                } else {
+                    particles[i].active = false;
+                }
+            }
+        }
+
+        // =====================================================================
+        // 6. 실시간 2D 천수 방정식(SWE) & 수직 운동 입자 솔버
+        // =====================================================================
+        function sampleBilinearGrid(arr, x, y) {
+            const cx = Math.max(0, Math.min(NX - 1.001, x - 0.5));
+            const cy = Math.max(0, Math.min(NY - 1.001, y - 0.5));
+            const x0 = cx | 0;
+            const y0 = cy | 0;
+            const tx = cx - x0;
+            const ty = cy - y0;
+            const i00 = y0 * NX + x0;
+            const i10 = i00 + 1;
+            const i01 = i00 + NX;
+            const i11 = i01 + 1;
+            return (arr[i00] * (1 - tx) + arr[i10] * tx) * (1 - ty)
+                 + (arr[i01] * (1 - tx) + arr[i11] * tx) * ty;
+        }
+
+        function smoothstep(e0, e1, x) {
+            const t = Math.max(0, Math.min(1, (x - e0) / Math.max(1e-4, e1 - e0)));
+            return t * t * (3 - 2 * t);
+        }
+
+        function stepSWESubstep(dt) {
+            const isLod = (state.stage === 3);
+            const rIn = state.lodRin;
+            const rOut = state.lodRin + state.lodBlend;
+            const rOutSq = rOut * rOut;
+            const g = 3.1 * state.sweGScale;
+            const inflow = state.inflowScale;
+            const DRY_EPS = 0.012;
+
+            // 활성 마스크 계산
+            for (let y = 0; y < NY; y++) {
+                for (let x = 0; x < NX; x++) {
+                    const i = y * NX + x;
+                    if (!isLod) {
+                        activeMask[i] = 1;
+                    } else {
+                        const dx = (x + 0.5) - state.camX;
+                        const dy = (y + 0.5) - state.camY;
+                        activeMask[i] = (dx * dx + dy * dy <= rOutSq) ? 1 : 0;
+                        if (!activeMask[i]) {
+                            hGrid[i] = hEq[i];
+                            ucGrid[i] = bakedU[i] * inflow;
+                            vcGrid[i] = bakedV[i] * inflow;
+                            foamGrid[i] = 0;
+                        }
+                    }
+                }
+            }
+
+            // 1) X-방향 면 속도 업데이트 (자유 수면 압력 기울기 -g * d(b+h)/dx)
+            for (let y = 0; y < NY; y++) {
+                const rowF = y * (NX + 1);
+                const rowC = y * NX;
+                for (let x = 1; x < NX; x++) {
+                    const iL = rowC + (x - 1);
+                    const iR = rowC + x;
+                    const fIdx = rowF + x;
+
+                    if (totalSolid[iL] || totalSolid[iR]) {
+                        uNext[fIdx] = 0;
+                        continue;
+                    }
+                    if (isLod && !activeMask[iL] && !activeMask[iR]) {
+                        uNext[fIdx] = 0.5 * (bakedU[iL] + bakedU[iR]) * inflow;
+                        continue;
+                    }
+                    // Sponge OFF 시 원 경계 반사벽
+                    if (isLod && !state.spongeOn && (activeMask[iL] !== activeMask[iR])) {
+                        uNext[fIdx] = 0;
+                        continue;
+                    }
+
+                    const hL = hGrid[iL];
+                    const hR = hGrid[iR];
+                    if (hL <= DRY_EPS && hR <= DRY_EPS) {
+                        uNext[fIdx] = 0;
+                        continue;
+                    }
+
+                    const HL = bedTotal[iL] + hL;
+                    const HR = bedTotal[iR] + hR;
+                    if ((hL <= DRY_EPS && bedTotal[iL] > HR) || (hR <= DRY_EPS && bedTotal[iR] > HL)) {
+                        uNext[fIdx] = 0;
+                        continue;
+                    }
+
+                    // 반-라그랑주 역추적 이류
+                    const uCur = uFace[fIdx];
+                    const vAvg = 0.25 * (vFace[y * NX + (x - 1)] + vFace[y * NX + x] + vFace[(y + 1) * NX + (x - 1)] + vFace[(y + 1) * NX + x]);
+                    const bx = Math.max(1, Math.min(NX - 1, x - uCur * dt));
+                    const by = Math.max(0, Math.min(NY - 1, y - vAvg * dt));
+                    const bx0 = bx | 0;
+                    const by0 = by | 0;
+                    const uAdv = uFace[by0 * (NX + 1) + bx0];
+
+                    let uVal = 0.65 * uCur + 0.35 * uAdv - dt * g * (HR - HL);
+
+                    // 동적 바위에서 멀리 떨어진 주 유로에서는 하류 경사 추진력 유지
+                    let nearDyn = false;
+                    for (let r = 0; r < state.dynamicRocks.length; r++) {
+                        const rk = state.dynamicRocks[r];
+                        const d2 = (x - rk.x) * (x - rk.x) + (y + 0.5 - rk.y) * (y + 0.5 - rk.y);
+                        if (d2 < (rk.r + 6.5) * (rk.r + 6.5)) { nearDyn = true; break; }
+                    }
+                    const targetU = 0.5 * (bakedU[iL] + bakedU[iR]) * inflow;
+                    const drive = nearDyn ? 0.004 : 0.024;
+                    uVal = uVal * 0.988 + (targetU - uVal) * drive;
+
+                    if (uVal > 6.2) uVal = 6.2;
+                    else if (uVal < -6.2) uVal = -6.2;
+                    uNext[fIdx] = uVal;
+                }
+                uNext[rowF] = bakedU[rowC] * inflow;
+                uNext[rowF + NX] = uNext[rowF + NX - 1];
+            }
+
+            // 2) Y-방향 면 속도 업데이트 (-g * d(b+h)/dy)
+            for (let y = 1; y < NY; y++) {
+                for (let x = 0; x < NX; x++) {
+                    const iT = (y - 1) * NX + x;
+                    const iB = y * NX + x;
+                    const fIdx = y * NX + x;
+
+                    if (totalSolid[iT] || totalSolid[iB]) {
+                        vNext[fIdx] = 0;
+                        continue;
+                    }
+                    if (isLod && !activeMask[iT] && !activeMask[iB]) {
+                        vNext[fIdx] = 0.5 * (bakedV[iT] + bakedV[iB]) * inflow;
+                        continue;
+                    }
+                    if (isLod && !state.spongeOn && (activeMask[iT] !== activeMask[iB])) {
+                        vNext[fIdx] = 0;
+                        continue;
+                    }
+
+                    const hT = hGrid[iT];
+                    const hB = hGrid[iB];
+                    if (hT <= DRY_EPS && hB <= DRY_EPS) {
+                        vNext[fIdx] = 0;
+                        continue;
+                    }
+
+                    const HT = bedTotal[iT] + hT;
+                    const HB = bedTotal[iB] + hB;
+                    if ((hT <= DRY_EPS && bedTotal[iT] > HB) || (hB <= DRY_EPS && bedTotal[iB] > HT)) {
+                        vNext[fIdx] = 0;
+                        continue;
+                    }
+
+                    const vCur = vFace[fIdx];
+                    const uAvg = 0.25 * (uFace[(y - 1) * (NX + 1) + x] + uFace[(y - 1) * (NX + 1) + x + 1] + uFace[y * (NX + 1) + x] + uFace[y * (NX + 1) + x + 1]);
+                    const bx = Math.max(0, Math.min(NX - 1, x - uAvg * dt));
+                    const by = Math.max(1, Math.min(NY - 1, y - vCur * dt));
+                    const vAdv = vFace[(by | 0) * NX + (bx | 0)];
+
+                    let vVal = 0.65 * vCur + 0.35 * vAdv - dt * g * (HB - HT);
+
+                    let nearDyn = false;
+                    for (let r = 0; r < state.dynamicRocks.length; r++) {
+                        const rk = state.dynamicRocks[r];
+                        const d2 = (x + 0.5 - rk.x) * (x + 0.5 - rk.x) + (y - rk.y) * (y - rk.y);
+                        if (d2 < (rk.r + 6.5) * (rk.r + 6.5)) { nearDyn = true; break; }
+                    }
+                    const targetV = 0.5 * (bakedV[iT] + bakedV[iB]) * inflow;
+                    const drive = nearDyn ? 0.004 : 0.024;
+                    vVal = vVal * 0.988 + (targetV - vVal) * drive;
+
+                    if (vVal > 6.2) vVal = 6.2;
+                    else if (vVal < -6.2) vVal = -6.2;
+                    vNext[fIdx] = vVal;
+                }
+            }
+            for (let x = 0; x < NX; x++) {
+                vNext[x] = 0;
+                vNext[NY * NX + x] = 0;
+            }
+
+            uFace.set(uNext);
+            vFace.set(vNext);
+
+            // 3) 질량 보존 업윈드 수심 업데이트 & 경계 스펀지 시딩
+            for (let y = 0; y < NY; y++) {
+                const rowC = y * NX;
+                const rowF = y * (NX + 1);
+                for (let x = 0; x < NX; x++) {
+                    const i = rowC + x;
+                    if (totalSolid[i]) {
+                        hNext[i] = 0;
+                        foamNext[i] = 0;
+                        continue;
+                    }
+                    if (isLod && !activeMask[i]) {
+                        hNext[i] = hEq[i];
+                        foamNext[i] = 0;
+                        continue;
+                    }
+
+                    const uL = uFace[rowF + x];
+                    const uR = uFace[rowF + x + 1];
+                    const vT = vFace[y * NX + x];
+                    const vB = vFace[(y + 1) * NX + x];
+
+                    const hC = hGrid[i];
+                    const hLm = (x > 0) ? hGrid[i - 1] : hEq[i];
+                    const hRp = (x < NX - 1) ? hGrid[i + 1] : hEq[i];
+                    const hTm = (y > 0) ? hGrid[i - NX] : 0;
+                    const hBp = (y < NY - 1) ? hGrid[i + NX] : 0;
+
+                    const fL = uL * (uL >= 0 ? hLm : hC);
+                    const fR = uR * (uR >= 0 ? hC : hRp);
+                    const fT = vT * (vT >= 0 ? hTm : hC);
+                    const fB = vB * (vB >= 0 ? hC : hBp);
+
+                    let hn = hC - dt * ((fR - fL) + (fB - fT));
+                    if (hn < 0) hn = 0;
+                    if (hn > 4.6) hn = 4.6;
+
+                    // 상류 유입(x < 3) 및 하류 개방 유출(x >= NX - 3)
+                    if (!isLod) {
+                        if (x < 3) {
+                            hn = hn * 0.7 + hEq[i] * 0.3;
+                        } else if (x >= NX - 3) {
+                            hn = hn * 0.8 + hEq[i] * 0.2;
+                        }
+                    } else if (state.spongeOn) {
+                        const dist = Math.hypot((x + 0.5) - state.camX, (y + 0.5) - state.camY);
+                        if (dist > rIn) {
+                            const sp = smoothstep(rIn, rOut, dist);
+                            hn = hn * (1 - sp * 0.38) + hEq[i] * (sp * 0.38);
+                            uFace[rowF + x] = uFace[rowF + x] * (1 - sp * 0.25) + bakedU[i] * inflow * (sp * 0.25);
+                            vFace[y * NX + x] = vFace[y * NX + x] * (1 - sp * 0.25) + bakedV[i] * inflow * (sp * 0.25);
+                        }
+                    }
+
+                    hNext[i] = hn;
+
+                    // 포말 이류 및 감쇠
+                    const uc = 0.5 * (uL + uR);
+                    const vc = 0.5 * (vT + vB);
+                    ucGrid[i] = uc;
+                    vcGrid[i] = vc;
+                    divGrid[i] = (uR - uL) + (vB - vT);
+
+                    if (state.stage === 5 && hn > DRY_EPS) {
+                        const fAdv = sampleBilinearGrid(foamGrid, x + 0.5 - uc * dt, y + 0.5 - vc * dt);
+                        // 바위 후류 및 수렴 지점 자연 포말 생성
+                        const convFoam = Math.max(0, -divGrid[i] - 0.28) * 0.14 * state.foamGain;
+                        foamNext[i] = Math.min(1.0, Math.max(0, fAdv * 0.965 + convFoam));
+                    } else {
+                        foamNext[i] = 0;
+                    }
+                }
+            }
+
+            hGrid.set(hNext);
+            foamGrid.set(foamNext);
+        }
+
+        function nearestRockCollision(px, py) {
+            let best = null;
+            let minGap = 999;
+
+            for (let s = 0; s < 2; s++) {
+                const list = (s === 0) ? state.staticRocks : state.dynamicRocks;
+                for (let i = 0; i < list.length; i++) {
+                    const rk = list[i];
+                    const dx = px - rk.x;
+                    const dy = py - rk.y;
+                    const dist = Math.hypot(dx, dy);
+                    const gap = dist - rk.r;
+                    if (gap < minGap) {
+                        minGap = gap;
+                        const inv = dist > 1e-4 ? 1 / dist : 1;
+                        best = {
+                            rock: rk,
+                            dist,
+                            gap,
+                            nx: dx * inv,
+                            ny: dy * inv
+                        };
+                    }
+                }
+            }
+            return best;
+        }
+
+        function updateParticles(dt) {
+            const isLod = (state.stage === 3);
+            const isVert = (state.stage === 5);
+            const rOut = state.lodRin + state.lodBlend;
+            const rOutSq = rOut * rOut;
+
+            for (let i = 0; i < MAX_PARTICLES; i++) {
+                const pt = particles[i];
+                if (!pt.active) continue;
+
+                // 영역 이탈 시 재활용
+                if (pt.x < 1.0 || pt.x >= NX - 1.2 || pt.y < 1.0 || pt.y >= NY - 1.2) {
+                    respawnParticle(pt, false);
+                    continue;
+                }
+                if (isLod) {
+                    const dx = pt.x - state.camX;
+                    const dy = pt.y - state.camY;
+                    if (dx * dx + dy * dy > rOutSq) {
+                        respawnParticle(pt, false);
+                        continue;
+                    }
+                }
+
+                const gx = pt.x | 0;
+                const gy = pt.y | 0;
+                const cellIdx = gy * NX + gx;
+
+                const hLocal = sampleBilinearGrid(hGrid, pt.x, pt.y);
+                const bLocal = sampleBilinearGrid(bedTotal, pt.x, pt.y);
+                const surfZ = bLocal + hLocal;
+
+                const uLocal = sampleBilinearGrid(ucGrid, pt.x, pt.y);
+                const vLocal = sampleBilinearGrid(vcGrid, pt.x, pt.y);
+                const divLocal = divGrid[cellIdx];
+                const col = nearestRockCollision(pt.x, pt.y);
+
+                if (!pt.airborne) {
+                    if (hLocal < 0.04 && !totalSolid[cellIdx]) {
+                        respawnParticle(pt, false);
+                        continue;
+                    }
+
+                    pt.vx += (uLocal - pt.vx) * 0.35;
+                    pt.vy += (vLocal - pt.vy) * 0.35;
+
+                    let intoRock = 0;
+                    if (col && col.gap < 1.85) {
+                        intoRock = Math.max(0, -(pt.vx * col.nx + pt.vy * col.ny));
+                    }
+
+                    // 5단계: 바위 경사면 충격 또는 강한 수평 수렴 시 수직(+vz) 도약 발사!
+                    if (isVert && state.vertGain > 0.02) {
+                        const conv = Math.max(0, -divLocal - 0.25);
+                        const impulse = state.vertGain * (intoRock * 1.45 + conv * 1.9);
+                        if (impulse > 0.95 && Math.random() < 0.65) {
+                            pt.airborne = true;
+                            pt.vz = Math.min(5.6, impulse * (0.75 + 0.55 * Math.random()));
+                            // 상류 충격 시 전진 관성을 유지하며 바위 봉우리 위로 포물선 월류 및 측면 분무 형성
+                            if (col && col.gap < 2.0) {
+                                const tangX = -col.ny;
+                                const tangY = col.nx;
+                                const side = (pt.vx * tangX + pt.vy * tangY >= 0) ? 1 : -1;
+                                const streamU = sampleBilinearGrid(bakedU, pt.x, pt.y) * state.inflowScale;
+                                const streamV = sampleBilinearGrid(bakedV, pt.x, pt.y) * state.inflowScale;
+                                pt.vx = pt.vx * 0.45 + streamU * 0.55 + tangX * side * (0.35 + Math.random() * 0.55);
+                                pt.vy = pt.vy * 0.45 + streamV * 0.55 + tangY * side * (0.35 + Math.random() * 0.55);
+                            }
+                            pt.z = surfZ + 0.08;
+                            pt.foam = 1.0;
+                            if (foamGrid[cellIdx] < 1.0) {
+                                foamGrid[cellIdx] = Math.min(1.0, foamGrid[cellIdx] + 0.35 * state.foamGain);
+                            }
+                        }
+                    }
+
+                    if (!pt.airborne) {
+                        // 2D 수면 구속 이동 & 바위 외곽 미끄러짐 충돌
+                        pt.x += pt.vx * dt;
+                        pt.y += pt.vy * dt;
+
+                        const colAfter = nearestRockCollision(pt.x, pt.y);
+                        if (colAfter && colAfter.gap < 0.35) {
+                            const push = 0.36 - colAfter.gap;
+                            pt.x += colAfter.nx * push;
+                            pt.y += colAfter.ny * push;
+                            const vn = pt.vx * colAfter.nx + pt.vy * colAfter.ny;
+                            if (vn < 0) {
+                                pt.vx -= 1.15 * vn * colAfter.nx;
+                                pt.vy -= 1.15 * vn * colAfter.ny;
+                            }
+                        }
+
+                        const bNew = sampleBilinearGrid(bedTotal, pt.x, pt.y);
+                        const hNew = sampleBilinearGrid(hGrid, pt.x, pt.y);
+                        pt.z = bNew + hNew;
+                        pt.vz = 0;
+                        pt.foam = Math.max(0, pt.foam - 0.04);
+                    }
+                }
+
+                if (pt.airborne) {
+                    // 3D 공중 탄도 중력 적분 (단위 스케일 정합)
+                    const dtPhys = dt * 0.16;
+                    pt.vz -= state.ballisticG * dtPhys;
+                    pt.z += pt.vz * dtPhys * 2.1;
+                    pt.x += pt.vx * dt * 0.78;
+                    pt.y += pt.vy * dt * 0.78;
+
+                    // 공중 입자가 바위 돔 표면보다 낮으면 돔 표면을 타고 튀어 오름 (높으면 바위 위를 월류!)
+                    const colAir = nearestRockCollision(pt.x, pt.y);
+                    if (colAir && colAir.gap < 0.15) {
+                        const domeZ = rockDomeHeight(pt.x, pt.y, colAir.rock);
+                        if (pt.z < domeZ + 0.06) {
+                            pt.z = domeZ + 0.06;
+                            if (pt.vz < 0) pt.vz = -pt.vz * 0.25;
+                            pt.vx += colAir.nx * 0.25;
+                            pt.vy += colAir.ny * 0.25;
+                        }
+                    }
+
+                    // 수면 착수(Splashdown) 재결합
+                    const bLand = sampleBilinearGrid(bedTotal, pt.x, pt.y);
+                    const hLand = sampleBilinearGrid(hGrid, pt.x, pt.y);
+                    const landSurfZ = bLand + hLand;
+                    if (pt.z <= landSurfZ && pt.vz < 0) {
+                        const lx = Math.max(1, Math.min(NX - 2, pt.x | 0));
+                        const ly = Math.max(1, Math.min(NY - 2, pt.y | 0));
+                        const lIdx = ly * NX + lx;
+                        if (!totalSolid[lIdx] && hGrid[lIdx] > 0.03) {
+                            const impact = Math.min(0.22, Math.abs(pt.vz) * 0.035);
+                            // 착수 잔물결 및 백색 포말 재주입
+                            hGrid[lIdx] = Math.max(0.02, hGrid[lIdx] - impact * 0.35);
+                            hGrid[lIdx + 1] += impact * 0.0875;
+                            hGrid[lIdx - 1] += impact * 0.0875;
+                            hGrid[lIdx + NX] += impact * 0.0875;
+                            hGrid[lIdx - NX] += impact * 0.0875;
+                            foamGrid[lIdx] = Math.min(1.0, foamGrid[lIdx] + Math.min(0.75, Math.abs(pt.vz) * 0.16 * state.foamGain));
+                        }
+                        pt.z = landSurfZ;
+                        pt.vz = 0;
+                        pt.airborne = false;
+                        pt.foam = 0.85;
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // 7. 상단 평면도 픽셀 셰이딩 (Beer-Lambert + 2-Phase UV + Fresnel)
+        // =====================================================================
+        function renderTopDownPixels() {
+            const stg = state.stage;
+            const sigR = state.sigmaR;
+            const sigG = state.sigmaGB * 0.78;
+            const sigB = state.sigmaGB * 0.40;
+            const fresStrength = state.fresnel;
+
+            const tNorm = state.time / Math.max(0.2, state.flowPeriod);
+            const phase0 = tNorm - Math.floor(tNorm);
+            const phase1 = (tNorm + 0.5) - Math.floor(tNorm + 0.5);
+            const blendW = Math.abs(1.0 - 2.0 * phase0);
+            // 2-Phase OFF 시 단일 위상이 계속 누적되어 전단 늘어남(Stretching) 발생
+            const rawStretchPhase = tNorm % 14.0;
+
+            const rIn = state.lodRin;
+            const rOut = state.lodRin + state.lodBlend;
+
+            for (let py = 0; py < PIX_H; py++) {
+                const gy = (py + 0.5) * 0.5; // 0..NY
+                const cy0 = Math.max(0, Math.min(NY - 1, gy | 0));
+                for (let px = 0; px < PIX_W; px++) {
+                    const gx = (px + 0.5) * 0.5; // 0..NX
+                    const cx0 = Math.max(0, Math.min(NX - 1, gx | 0));
+                    const cIdx = cy0 * NX + cx0;
+                    const pOut = py * PIX_W + px;
+
+                    const bed = (stg >= 3)
+                        ? sampleBilinearGrid(bedTotal, gx, gy)
+                        : sampleBilinearGrid(bedStatic, gx, gy);
+
+                    let depth;
+                    let simW = 0;
+                    if (stg <= 2) {
+                        depth = Math.max(0, WATER_DATUM - bed);
+                    } else if (stg === 3) {
+                        const dCam = Math.hypot(gx - state.camX, gy - state.camY);
+                        simW = 1.0 - smoothstep(rIn, rOut, dCam);
+                        const dEq = Math.max(0, WATER_DATUM - sampleBilinearGrid(bedStatic, gx, gy));
+                        const dSim = sampleBilinearGrid(hGrid, gx, gy);
+                        depth = dEq * (1 - simW) + dSim * simW;
+                    } else {
+                        simW = 1.0;
+                        depth = sampleBilinearGrid(hGrid, gx, gy);
+                    }
+
+                    const tint = bedTint[cIdx];
+
+                    // 마른 강둑 및 암반 지형 셰이딩
+                    if (depth <= 0.025) {
+                        const elev = Math.max(0, bed - WATER_DATUM);
+                        const dryShade = Math.min(1, elev * 0.42);
+                        // 물가 젖은 모래 테두리 -> 고지대 암갈색 협곡 암반
+                        const r = (58 + dryShade * 32 + tint * 14) | 0;
+                        const g = (52 + dryShade * 28 + tint * 12) | 0;
+                        const b = (46 + dryShade * 22 + tint * 10) | 0;
+                        offPixels[pOut] = (255 << 24) | (b << 16) | (g << 8) | r;
+                        continue;
+                    }
+
+                    // 수중 강바닥 알베도 (얕은 모래/자갈 톤)
+                    const wetSandR = 176 + tint * 26;
+                    const wetSandG = 148 + tint * 22;
+                    const wetSandB = 104 + tint * 16;
+
+                    // 1) 리플 노멀 샘플링 (단계별 UV 어드벡션 차이)
+                    const baseU = gx * 4.2;
+                    const baseV = gy * 4.2;
+                    let rnx = 0, rny = 0, glint = 0;
+
+                    if (stg === 1) {
+                        // 단순 +X 1D UV 스크롤
+                        const rp = sampleRipple(baseU - state.time * state.scroll1D * 14.0, baseV);
+                        rnx = rp.nx;
+                        rny = rp.ny;
+                        glint = rp.gl;
+                    } else {
+                        let fu = sampleBilinearGrid(bakedU, gx, gy);
+                        let fv = sampleBilinearGrid(bakedV, gx, gy);
+                        if (stg >= 3 && simW > 0.001) {
+                            const su = sampleBilinearGrid(ucGrid, gx, gy);
+                            const sv = sampleBilinearGrid(vcGrid, gx, gy);
+                            fu = fu * (1 - simW) + su * simW;
+                            fv = fv * (1 - simW) + sv * simW;
+                        }
+
+                        const advScale = state.flowPeriod * 5.2;
+                        if (stg === 2 && !state.twoPhaseOn) {
+                            // 2-Phase OFF: 누적 위상으로 전단 왜곡 시각화
+                            const rp = sampleRipple(baseU - fu * rawStretchPhase * 5.2, baseV - fv * rawStretchPhase * 5.2);
+                            rnx = rp.nx;
+                            rny = rp.ny;
+                            glint = rp.gl;
+                        } else {
+                            // 2-Phase Ping-Pong 교차 블렌딩
+                            const rp0 = sampleRipple(baseU - fu * phase0 * advScale, baseV - fv * phase0 * advScale);
+                            const rp1 = sampleRipple(baseU - fu * phase1 * advScale, baseV - fv * phase1 * advScale);
+                            rnx = rp0.nx * (1 - blendW) + rp1.nx * blendW;
+                            rny = rp0.ny * (1 - blendW) + rp1.ny * blendW;
+                            glint = rp0.gl * (1 - blendW) + rp1.gl * blendW;
+                        }
+                    }
+
+                    // SWE 거시적 수면 기울기 법선 (선수파 및 충격파 음영)
+                    let macroSlopeX = 0, macroSlopeY = 0;
+                    if (stg >= 3 && simW > 0.01) {
+                        const xL = Math.max(0, cx0 - 1), xR = Math.min(NX - 1, cx0 + 1);
+                        const yT = Math.max(0, cy0 - 1), yB = Math.min(NY - 1, cy0 + 1);
+                        const HL = bedTotal[cy0 * NX + xL] + hGrid[cy0 * NX + xL];
+                        const HR = bedTotal[cy0 * NX + xR] + hGrid[cy0 * NX + xR];
+                        const HT = bedTotal[yT * NX + cx0] + hGrid[yT * NX + cx0];
+                        const HB = bedTotal[yB * NX + cx0] + hGrid[yB * NX + cx0];
+                        macroSlopeX = (HR - HL) * 0.65 * simW;
+                        macroSlopeY = (HB - HT) * 0.65 * simW;
+                    }
+
+                    // 2) Beer-Lambert 파장별 광흡수: exp(-sigma_RGB * depth)
+                    const trR = Math.exp(-sigR * depth);
+                    const trG = Math.exp(-sigG * depth);
+                    const trB = Math.exp(-sigB * depth);
+
+                    // 깊은 물 다중 산란 기저색
+                    const deepR = 8, deepG = 52, deepB = 82;
+                    let colR = wetSandR * trR + deepR * (1 - trR);
+                    let colG = wetSandG * trG + deepG * (1 - trG);
+                    let colB = wetSandB * trB + deepB * (1 - trB);
+
+                    // 3) 프레넬 하늘 반사 & 태양 정반사 하이라이트
+                    const nx = -(macroSlopeX + rnx * 0.85);
+                    const ny = -(macroSlopeY + rny * 0.85);
+                    const lightDot = Math.max(-0.4, Math.min(0.6, nx * 0.65 + ny * 0.55));
+                    const fres = Math.max(0, Math.min(0.88, fresStrength * (0.18 + 0.52 * Math.hypot(nx, ny) + glint * 0.28)));
+
+                    const skyR = 135, skyG = 198, skyB = 242;
+                    colR = colR * (1 - fres) + skyR * fres + lightDot * 46 + glint * glint * 34 * fresStrength;
+                    colG = colG * (1 - fres) + skyG * fres + lightDot * 52 + glint * glint * 38 * fresStrength;
+                    colB = colB * (1 - fres) + skyB * fres + lightDot * 56 + glint * glint * 42 * fresStrength;
+
+                    // 4) 5단계 백색 포말 합성
+                    if (stg === 5) {
+                        const fm = sampleBilinearGrid(foamGrid, gx, gy);
+                        if (fm > 0.01) {
+                            const foamTex = Math.min(1.0, fm * (0.68 + 0.65 * glint));
+                            colR = colR * (1 - foamTex) + 238 * foamTex;
+                            colG = colG * (1 - foamTex) + 247 * foamTex;
+                            colB = colB * (1 - foamTex) + 255 * foamTex;
+                        }
+                    }
+
+                    // 강변 젖은 경계 부드러운 전이
+                    if (depth < 0.14) {
+                        const edge = depth / 0.14;
+                        const dryR = 68 + tint * 14, dryG = 61 + tint * 12, dryB = 52 + tint * 10;
+                        colR = dryR * (1 - edge) + colR * edge;
+                        colG = dryG * (1 - edge) + colG * edge;
+                        colB = dryB * (1 - edge) + colB * edge;
+                    }
+
+                    const rr = colR < 0 ? 0 : (colR > 255 ? 255 : colR | 0);
+                    const gg = colG < 0 ? 0 : (colG > 255 ? 255 : colG | 0);
+                    const bb = colB < 0 ? 0 : (colB > 255 ? 255 : colB | 0);
+                    offPixels[pOut] = (255 << 24) | (bb << 16) | (gg << 8) | rr;
+                }
+            }
+
+            offCtx.putImageData(offImg, 0, 0);
+        }
+
+        // =====================================================================
+        // 8. 벡터 오버레이 & 하단 수직 단면도 렌더링
+        // =====================================================================
+        function drawArrow(x1, y1, x2, y2, headLen) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy);
+            if (len < 1.5) return;
+            const ang = Math.atan2(dy, dx);
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.lineTo(x2 - headLen * Math.cos(ang - 0.48), y2 - headLen * Math.sin(ang - 0.48));
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - headLen * Math.cos(ang + 0.48), y2 - headLen * Math.sin(ang + 0.48));
+            ctx.stroke();
+        }
+
+        function drawBoulderTopDown(rock, isDynamic, isSelected) {
+            const cx = rock.x * CELL_PX;
+            const cy = rock.y * CELL_PX;
+            const pr = rock.r * CELL_PX;
+
+            ctx.save();
+            // 그림자
+            ctx.beginPath();
+            ctx.arc(cx + 3, cy + 4, pr * 1.02, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+            ctx.fill();
+
+            // 바위 몸체 그라디언트
+            const grad = ctx.createRadialGradient(cx - pr * 0.3, cy - pr * 0.3, pr * 0.15, cx, cy, pr);
+            if (isDynamic) {
+                grad.addColorStop(0, '#cbd5e1');
+                grad.addColorStop(0.55, '#64748b');
+                grad.addColorStop(1, '#334155');
+            } else {
+                grad.addColorStop(0, '#94a3b8');
+                grad.addColorStop(0.6, '#475569');
+                grad.addColorStop(1, '#1e293b');
+            }
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, pr, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            if (isDynamic) {
+                ctx.lineWidth = isSelected ? 2.6 : 2.0;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.stroke();
+
+                // 드래그 가능 표시 링
+                ctx.beginPath();
+                ctx.setLineDash([4, 3]);
+                ctx.arc(cx, cy, pr + 4.5, 0, Math.PI * 2);
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+                ctx.stroke();
+                ctx.setLineDash([]);
+            } else {
+                ctx.lineWidth = 1.4;
+                ctx.strokeStyle = '#64748b';
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function renderTopDownView() {
+            renderTopDownPixels();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, TOP_W, TOP_H);
+            ctx.clip();
+
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(offCanvas, 0, 0, TOP_W, TOP_H);
+
+            const stg = state.stage;
+
+            // 정적 바위 렌더링
+            for (let i = 0; i < state.staticRocks.length; i++) {
+                drawBoulderTopDown(state.staticRocks[i], false, false);
+            }
+            // 동적 바위는 2~5단계에서 표시 (1단계는 정적 바위와 곡류만으로 1D 스크롤 한계 시연)
+            if (stg >= 2) {
+                for (let i = 0; i < state.dynamicRocks.length; i++) {
+                    drawBoulderTopDown(state.dynamicRocks[i], true, i === state.selectedRockIdx);
+                }
+            }
+
+            // 1단계: 균일 1D UV 스크롤 주황 화살표 (바위와 강둑을 직선 관통!)
+            if (stg === 1 && state.showS1Arrows) {
+                ctx.strokeStyle = 'rgba(251, 146, 60, 0.88)';
+                ctx.lineWidth = 1.7;
+                const shift = (state.time * state.scroll1D * 22) % 68;
+                for (let gy = 8; gy <= NY - 8; gy += 9) {
+                    const cl = getCenterline(60, state.preset);
+                    for (let px = 20; px < TOP_W - 25; px += 68) {
+                        const x0 = px + shift * 0.4;
+                        const y0 = gy * CELL_PX;
+                        const gx = x0 / CELL_PX;
+                        const clHere = getCenterline(gx, state.preset);
+                        if (Math.abs(gy - clHere.cy) < clHere.halfW + 3.5) {
+                            drawArrow(x0, y0, x0 + 28, y0, 6);
+                        }
+                    }
+                }
+            }
+
+            // 2단계: 베이크된 2D 플로우 맵 화살표 (정적 바위는 우회하지만 동적 바위는 그대로 관통!)
+            if (stg === 2 && state.showS2Vectors) {
+                for (let gy = 4; gy < NY - 3; gy += 5) {
+                    for (let gx = 4; gx < NX - 3; gx += 6) {
+                        const i = gy * NX + gx;
+                        if (hEq[i] < 0.08) continue;
+                        const u = bakedU[i];
+                        const v = bakedV[i];
+                        const spd = Math.hypot(u, v);
+                        if (spd < 0.1) continue;
+
+                        // 동적 바위 내부를 관통하는 화살표는 경고색(주황-빨강)으로 강조
+                        let insideDyn = false;
+                        for (let r = 0; r < state.dynamicRocks.length; r++) {
+                            const rk = state.dynamicRocks[r];
+                            if (Math.hypot(gx + 0.5 - rk.x, gy + 0.5 - rk.y) < rk.r + 0.6) {
+                                insideDyn = true;
+                                break;
+                            }
+                        }
+                        ctx.strokeStyle = insideDyn ? 'rgba(248, 113, 113, 0.96)' : 'rgba(34, 211, 238, 0.78)';
+                        ctx.lineWidth = insideDyn ? 2.1 : 1.4;
+                        const x0 = (gx + 0.5) * CELL_PX;
+                        const y0 = (gy + 0.5) * CELL_PX;
+                        drawArrow(x0, y0, x0 + u * 8.5, y0 + v * 8.5, 5);
+                    }
+                }
+            }
+
+            // 4단계 선택적 SWE 실시간 속도 벡터
+            if (stg === 4 && state.showS4Vectors) {
+                ctx.strokeStyle = 'rgba(125, 211, 252, 0.68)';
+                ctx.lineWidth = 1.3;
+                for (let gy = 4; gy < NY - 3; gy += 5) {
+                    for (let gx = 4; gx < NX - 3; gx += 6) {
+                        const i = gy * NX + gx;
+                        if (hGrid[i] < 0.08 || totalSolid[i]) continue;
+                        const x0 = (gx + 0.5) * CELL_PX;
+                        const y0 = (gy + 0.5) * CELL_PX;
+                        drawArrow(x0, y0, x0 + ucGrid[i] * 7.2, y0 + vcGrid[i] * 7.2, 4.5);
+                    }
+                }
+            }
+
+            // 3~5단계: 천수 입자 & 공중 탄도 물보라 렌더링
+            if (stg >= 3 && (stg !== 4 || state.showS4Particles)) {
+                for (let i = 0; i < MAX_PARTICLES; i++) {
+                    const pt = particles[i];
+                    if (!pt.active) continue;
+                    const px = pt.x * CELL_PX;
+                    const py = pt.y * CELL_PX;
+
+                    if (stg === 5 && pt.airborne) {
+                        const bHere = sampleBilinearGrid(bedTotal, pt.x, pt.y);
+                        const hHere = sampleBilinearGrid(hGrid, pt.x, pt.y);
+                        const alt = Math.max(0, pt.z - (bHere + hHere));
+
+                        // 수면 위 투영 그림자 (3D 고도감 표현)
+                        ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+                        ctx.beginPath();
+                        ctx.arc(px + alt * 5.5, py + alt * 6.5, 2.1, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        // 공중 물보라 입자 (고도에 비례해 커지고 밝은 황백색 강조)
+                        const rad = Math.min(4.6, 2.3 + alt * 1.45);
+                        ctx.fillStyle = alt > 0.45 ? '#fef3c7' : '#e0f2fe';
+                        ctx.beginPath();
+                        ctx.arc(px, py - alt * 5.0, rad, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else {
+                        ctx.fillStyle = (stg === 5 && pt.foam > 0.35)
+                            ? 'rgba(240, 249, 255, 0.88)'
+                            : 'rgba(56, 189, 248, 0.80)';
+                        ctx.fillRect(px - 1.4, py - 1.4, 2.8, 2.8);
+                    }
+                }
+            }
+
+            // 3단계: 카메라 LOD 근거리 시뮬레이션 창 (R_in 실선 + R_out 점선)
+            if (stg === 3) {
+                const cx = state.camX * CELL_PX;
+                const cy = state.camY * CELL_PX;
+                const rInPx = state.lodRin * CELL_PX;
+                const rOutPx = (state.lodRin + state.lodBlend) * CELL_PX;
+
+                // 외곽 R_out 점선 링
+                ctx.save();
+                ctx.beginPath();
+                ctx.setLineDash([7, 5]);
+                ctx.arc(cx, cy, rOutPx, 0, Math.PI * 2);
+                ctx.lineWidth = 2.0;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.stroke();
+
+                // 내부 R_in 실선 링
+                ctx.setLineDash([]);
+                ctx.beginPath();
+                ctx.arc(cx, cy, rInPx, 0, Math.PI * 2);
+                ctx.lineWidth = 2.2;
+                ctx.strokeStyle = '#22d3ee';
+                ctx.stroke();
+
+                // 중앙 카메라 아이콘
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#22d3ee';
+                ctx.stroke();
+                ctx.fillStyle = '#22d3ee';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = '600 11px "Noto Sans KR", sans-serif';
+                ctx.fillStyle = '#67e8f9';
+                ctx.fillText('근거리 실시간 SWE (R_in)', cx - 58, cy - rInPx - 6);
+                ctx.fillStyle = '#fcd34d';
+                ctx.fillText('블렌딩 경계 (R_out)', cx - 48, cy + rOutPx + 14);
+                ctx.restore();
+            }
+
+            // A -> B 단면 절단선 오버레이
+            const ax = state.sliceA.x * CELL_PX;
+            const ay = state.sliceA.y * CELL_PX;
+            const bx = state.sliceB.x * CELL_PX;
+            const by = state.sliceB.y * CELL_PX;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([6, 4]);
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = '#f43f5e';
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // A / B 드래그 핸들
+            const drawHandle = (hx, hy, label) => {
+                ctx.beginPath();
+                ctx.arc(hx, hy, 8.5, 0, Math.PI * 2);
+                ctx.fillStyle = '#e11d48';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 10px ui-monospace, monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(label, hx, hy + 0.5);
+            };
+            drawHandle(ax, ay, 'A');
+            drawHandle(bx, by, 'B');
+
+            // 상단 뷰 라벨
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.fillRect(10, 10, 215, 24);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(10, 10, 215, 24);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 11px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('상단 평면도 (계곡 수면 & 유속)', 18, 22);
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        // =====================================================================
+        // 9. 하단 A -> B 수직 단면도 (Cross-Section Profile) 렌더링
+        // =====================================================================
+        function renderCrossSectionView() {
+            const stg = state.stage;
+
+            // 중간 구분 헤더 바
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, TOP_H, LOGICAL_W, DIVIDER_H);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, TOP_H + 0.5);
+            ctx.lineTo(LOGICAL_W, TOP_H + 0.5);
+            ctx.moveTo(0, BOT_Y - 0.5);
+            ctx.lineTo(LOGICAL_W, BOT_Y - 0.5);
+            ctx.stroke();
+
+            const segDx = state.sliceB.x - state.sliceA.x;
+            const segDy = state.sliceB.y - state.sliceA.y;
+            const segLenCells = Math.max(1.0, Math.hypot(segDx, segDy));
+
+            ctx.fillStyle = '#fda4af';
+            ctx.font = '600 11px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`수직 단면도 (절단선 A → B 프로파일 · 길이 ${segLenCells.toFixed(1)} m)`, 14, TOP_H + DIVIDER_H * 0.5);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px ui-monospace, monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('고도 z (기준 수면 2.40 m)', LOGICAL_W - 14, TOP_H + DIVIDER_H * 0.5);
+
+            // 단면 배경 하늘/지하 그리드
+            ctx.fillStyle = '#040814';
+            ctx.fillRect(0, BOT_Y, LOGICAL_W, BOT_H);
+
+            const padL = 44;
+            const padR = 26;
+            const plotW = LOGICAL_W - padL - padR;
+            const zMin = 0.0;
+            const zMax = 4.65;
+            const zToY = (z) => BOT_Y + BOT_H - 18 - ((z - zMin) / (zMax - zMin)) * (BOT_H - 34);
+
+            // 고도 눈금선
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.font = '10px ui-monospace, monospace';
+            ctx.fillStyle = '#64748b';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            for (let zTick = 0; zTick <= 4; zTick += 1) {
+                const py = zToY(zTick);
+                ctx.beginPath();
+                ctx.moveTo(padL, py);
+                ctx.lineTo(padL + plotW, py);
+                ctx.stroke();
+                ctx.fillText(`${zTick}m`, padL - 6, py);
+            }
+
+            // 평형 수면 기준선 (2.40 m)
+            const yDatum = zToY(WATER_DATUM);
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.beginPath();
+            ctx.moveTo(padL, yDatum);
+            ctx.lineTo(padL + plotW, yDatum);
+            ctx.stroke();
+            ctx.restore();
+
+            // A -> B 샘플링 (160 포인트)
+            const NSAMP = 160;
+            const xs = new Float32Array(NSAMP);
+            const zBedNatural = new Float32Array(NSAMP);
+            const zBedEffective = new Float32Array(NSAMP);
+            const zDynRock = new Float32Array(NSAMP);
+            const zSurf = new Float32Array(NSAMP);
+            const depthArr = new Float32Array(NSAMP);
+            const foamArr = new Float32Array(NSAMP);
+            const simWArr = new Float32Array(NSAMP);
+
+            const rIn = state.lodRin;
+            const rOut = state.lodRin + state.lodBlend;
+            let maxDepthIdx = 0;
+            let maxDepthVal = 0;
+
+            for (let k = 0; k < NSAMP; k++) {
+                const t = k / (NSAMP - 1);
+                const gx = state.sliceA.x + segDx * t;
+                const gy = state.sliceA.y + segDy * t;
+                xs[k] = padL + t * plotW;
+
+                const bStat = sampleBilinearGrid(bedStatic, gx, gy);
+                zBedNatural[k] = bStat;
+
+                let dynTop = -999;
+                if (stg >= 2) {
+                    for (let r = 0; r < state.dynamicRocks.length; r++) {
+                        const dh = rockDomeHeight(gx, gy, state.dynamicRocks[r]);
+                        if (dh > dynTop) dynTop = dh;
+                    }
+                }
+                zDynRock[k] = dynTop;
+
+                const bEff = (stg >= 3) ? Math.max(bStat, dynTop) : bStat;
+                zBedEffective[k] = bEff;
+
+                let hVal = 0;
+                let sw = 0;
+                if (stg <= 2) {
+                    hVal = Math.max(0, WATER_DATUM - bStat);
+                } else if (stg === 3) {
+                    const dCam = Math.hypot(gx - state.camX, gy - state.camY);
+                    sw = 1.0 - smoothstep(rIn, rOut, dCam);
+                    const hEqHere = Math.max(0, WATER_DATUM - bStat);
+                    const hSimHere = sampleBilinearGrid(hGrid, gx, gy);
+                    hVal = hEqHere * (1 - sw) + hSimHere * sw;
+                    const bBlend = bStat * (1 - sw) + bEff * sw;
+                    zBedEffective[k] = bBlend;
+                } else {
+                    sw = 1.0;
+                    hVal = sampleBilinearGrid(hGrid, gx, gy);
+                }
+
+                simWArr[k] = sw;
+                depthArr[k] = hVal;
+                zSurf[k] = zBedEffective[k] + hVal;
+                foamArr[k] = (stg === 5) ? sampleBilinearGrid(foamGrid, gx, gy) : 0;
+
+                if (hVal > maxDepthVal) {
+                    maxDepthVal = hVal;
+                    maxDepthIdx = k;
+                }
+            }
+
+            // 1) 수체(Water Column) Beer-Lambert 수심별 수직 스트립 채우기
+            const colW = plotW / (NSAMP - 1) + 0.9;
+            for (let k = 0; k < NSAMP; k++) {
+                const hVal = depthArr[k];
+                if (hVal <= 0.02) continue;
+                const yTop = zToY(zSurf[k]);
+                const yBot = zToY(zBedEffective[k]);
+                if (yBot <= yTop) continue;
+
+                const trR = Math.exp(-state.sigmaR * hVal);
+                const trG = Math.exp(-state.sigmaGB * 0.78 * hVal);
+                const trB = Math.exp(-state.sigmaGB * 0.40 * hVal);
+
+                const topR = (65 + 115 * state.fresnel) | 0;
+                const topG = (175 + 55 * state.fresnel) | 0;
+                const topB = (225 + 25 * state.fresnel) | 0;
+
+                const botR = (175 * trR + 8 * (1 - trR)) | 0;
+                const botG = (150 * trG + 54 * (1 - trG)) | 0;
+                const botB = (105 * trB + 86 * (1 - trB)) | 0;
+
+                const wGrad = ctx.createLinearGradient(0, yTop, 0, yBot);
+                wGrad.addColorStop(0, `rgba(${topR},${topG},${topB},0.85)`);
+                wGrad.addColorStop(1, `rgba(${botR},${botG},${botB},0.94)`);
+                ctx.fillStyle = wGrad;
+                ctx.fillRect(xs[k] - colW * 0.5, yTop, colW, yBot - yTop);
+            }
+
+            // 2) 정적 강바닥 및 정적 암반 단면 다각형
+            ctx.beginPath();
+            ctx.moveTo(xs[0], BOT_Y + BOT_H);
+            for (let k = 0; k < NSAMP; k++) {
+                ctx.lineTo(xs[k], zToY(zBedNatural[k]));
+            }
+            ctx.lineTo(xs[NSAMP - 1], BOT_Y + BOT_H);
+            ctx.closePath();
+            const bedGrad = ctx.createLinearGradient(0, zToY(3.2), 0, BOT_Y + BOT_H);
+            bedGrad.addColorStop(0, '#475569');
+            bedGrad.addColorStop(0.45, '#334155');
+            bedGrad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = bedGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            // 3) 동적 바위 단면 (주황 외곽선 암반)
+            if (stg >= 2) {
+                let inRock = false;
+                ctx.fillStyle = 'rgba(71, 85, 105, 0.92)';
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 2.0;
+                for (let k = 0; k < NSAMP; k++) {
+                    if (zDynRock[k] > zBedNatural[k] + 0.02) {
+                        if (!inRock) {
+                            ctx.beginPath();
+                            ctx.moveTo(xs[k], zToY(zBedNatural[k]));
+                            inRock = true;
+                        }
+                        ctx.lineTo(xs[k], zToY(zDynRock[k]));
+                    } else if (inRock) {
+                        for (let j = k - 1; j >= 0; j--) {
+                            if (zDynRock[j] <= zBedNatural[j] + 0.02) break;
+                            ctx.lineTo(xs[j], zToY(zBedNatural[j]));
+                        }
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+                        inRock = false;
+                    }
+                }
+                if (inRock) {
+                    for (let j = NSAMP - 1; j >= 0; j--) {
+                        if (zDynRock[j] <= zBedNatural[j] + 0.02) break;
+                        ctx.lineTo(xs[j], zToY(zBedNatural[j]));
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            }
+
+            // 4) 수면 상단 자유 표면 곡선 & 5단계 포말 크레스트
+            ctx.beginPath();
+            let started = false;
+            for (let k = 0; k < NSAMP; k++) {
+                if (depthArr[k] > 0.03) {
+                    const py = zToY(zSurf[k]);
+                    if (!started) { ctx.moveTo(xs[k], py); started = true; }
+                    else ctx.lineTo(xs[k], py);
+                } else {
+                    started = false;
+                }
+            }
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            if (stg === 5) {
+                for (let k = 0; k < NSAMP; k++) {
+                    if (foamArr[k] > 0.15 && depthArr[k] > 0.03) {
+                        ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(0.95, foamArr[k])})`;
+                        ctx.fillRect(xs[k] - 2, zToY(zSurf[k]) - 2.5, 4, 3.5);
+                    }
+                }
+            }
+
+            // 5) 단계별 단면 핵심 시각 기호 오버레이
+            if (stg === 1 && maxDepthVal > 0.2) {
+                // 최대 수심 지점에 R/G/B 광투과 감쇠 막대 직접 시각화
+                const bx = xs[maxDepthIdx];
+                const yS = zToY(zSurf[maxDepthIdx]);
+                const yB = zToY(zBedEffective[maxDepthIdx]);
+                const spanH = Math.max(12, yB - yS);
+
+                const trR = Math.exp(-state.sigmaR * maxDepthVal);
+                const trG = Math.exp(-state.sigmaGB * 0.78 * maxDepthVal);
+                const trB = Math.exp(-state.sigmaGB * 0.40 * maxDepthVal);
+
+                const drawRayBar = (ox, ratio, color, label) => {
+                    const innerH = Math.max(8, spanH - 4);
+                    const barH = Math.max(3, innerH * Math.min(1, ratio));
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+                    ctx.fillRect(bx + ox - 3, yS + 2, 6, innerH);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(bx + ox - 3, yS + 2, 6, barH);
+                    // 남은 투과 에너지 끝단 밝은 점 표시
+                    const reachY = yS + 2 + barH;
+                    ctx.beginPath();
+                    ctx.arc(bx + ox, reachY, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.font = 'bold 9px ui-monospace, monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(label, bx + ox, yS - 7);
+                };
+                drawRayBar(-12, trR, '#f43f5e', 'R');
+                drawRayBar(0,   trG, '#34d399', 'G');
+                drawRayBar(12,  trB, '#38bdf8', 'B');
+
+                // 프레넬 반사 화살표
+                if (state.fresnel > 0.05) {
+                    const fx = Math.min(padL + plotW - 45, bx + 44);
+                    const fy = yS;
+                    ctx.strokeStyle = `rgba(186, 230, 253, ${0.35 + state.fresnel * 0.65})`;
+                    ctx.lineWidth = 1.6;
+                    drawArrow(fx - 20, fy - 18, fx, fy, 4.5);
+                    drawArrow(fx, fy, fx + 22, fy - 18, 5);
+                }
+            }
+
+            if (stg === 2) {
+                // 동적 바위를 그대로 관통하는 플로우 맵 수평 화살표 표시
+                const invSeg = 1 / segLenCells;
+                const dirX = segDx * invSeg;
+                const dirY = segDy * invSeg;
+                for (let k = 12; k < NSAMP - 12; k += 18) {
+                    if (depthArr[k] < 0.2) continue;
+                    const t = k / (NSAMP - 1);
+                    const gx = state.sliceA.x + segDx * t;
+                    const gy = state.sliceA.y + segDy * t;
+                    const u = sampleBilinearGrid(bakedU, gx, gy);
+                    const v = sampleBilinearGrid(bakedV, gx, gy);
+                    const along = u * dirX + v * dirY;
+                    const insideDyn = zDynRock[k] > zBedNatural[k] + 0.15;
+                    const py = zToY(zSurf[k] - Math.min(0.45, depthArr[k] * 0.4));
+
+                    ctx.strokeStyle = insideDyn ? '#f87171' : 'rgba(34, 211, 238, 0.8)';
+                    ctx.lineWidth = insideDyn ? 2.2 : 1.5;
+                    drawArrow(xs[k] - along * 5, py, xs[k] + along * 9, py, 4.5);
+                }
+            }
+
+            if (stg === 3) {
+                // 단면도 위에 R_in / R_out 전환 경계 수직 가이드라인 표시
+                ctx.save();
+                for (let k = 1; k < NSAMP; k++) {
+                    const prev = simWArr[k - 1];
+                    const curr = simWArr[k];
+                    if ((prev < 0.99 && curr >= 0.99) || (prev >= 0.99 && curr < 0.99)) {
+                        ctx.strokeStyle = '#22d3ee';
+                        ctx.lineWidth = 1.6;
+                        ctx.setLineDash([4, 3]);
+                        ctx.beginPath();
+                        ctx.moveTo(xs[k], BOT_Y + 8);
+                        ctx.lineTo(xs[k], BOT_Y + BOT_H - 16);
+                        ctx.stroke();
+                    }
+                    if ((prev <= 0.01 && curr > 0.01) || (prev > 0.01 && curr <= 0.01)) {
+                        ctx.strokeStyle = '#fbbf24';
+                        ctx.lineWidth = 1.6;
+                        ctx.setLineDash([4, 3]);
+                        ctx.beginPath();
+                        ctx.moveTo(xs[k], BOT_Y + 8);
+                        ctx.lineTo(xs[k], BOT_Y + BOT_H - 16);
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            }
+
+            // 3~5단계: 절단선 주변 천수 입자 & 공중 탄도 입자 수직 투영
+            if (stg >= 3 && (stg !== 4 || state.showS4Particles)) {
+                const invLen2 = 1.0 / (segDx * segDx + segDy * segDy + 1e-6);
+                for (let i = 0; i < MAX_PARTICLES; i++) {
+                    const pt = particles[i];
+                    if (!pt.active) continue;
+                    const apx = pt.x - state.sliceA.x;
+                    const apy = pt.y - state.sliceA.y;
+                    const tProj = (apx * segDx + apy * segDy) * invLen2;
+                    if (tProj < 0 || tProj > 1) continue;
+
+                    const perpX = apx - segDx * tProj;
+                    const perpY = apy - segDy * tProj;
+                    const perpDist = Math.hypot(perpX, perpY);
+                    const band = pt.airborne ? 4.2 : 2.2;
+                    if (perpDist > band) continue;
+
+                    const px = padL + tProj * plotW;
+                    const py = zToY(pt.z);
+
+                    if (stg === 5 && pt.airborne) {
+                        ctx.fillStyle = '#fde68a';
+                        ctx.beginPath();
+                        ctx.arc(px, py, 3.0, 0, Math.PI * 2);
+                        ctx.fill();
+                        // 짧은 속도 꼬리선
+                        ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.moveTo(px, py);
+                        ctx.lineTo(px - (pt.vx * segDx + pt.vy * segDy) / segLenCells * 3.2, py + pt.vz * 2.4);
+                        ctx.stroke();
+                    } else {
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.beginPath();
+                        ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // 좌/우 끝 A, B 배지
+            ctx.fillStyle = '#e11d48';
+            ctx.font = 'bold 11px ui-monospace, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('A', padL + 4, BOT_Y + 14);
+            ctx.fillText('B', padL + plotW - 4, BOT_Y + 14);
+
+            // 1단계 우측 패널용 Beer-Lambert 실시간 게이지 업데이트
+            if (stg === 1) {
+                const d = maxDepthVal;
+                const trR = Math.round(Math.exp(-state.sigmaR * d) * 100);
+                const trG = Math.round(Math.exp(-state.sigmaGB * 0.78 * d) * 100);
+                const trB = Math.round(Math.exp(-state.sigmaGB * 0.40 * d) * 100);
+                document.getElementById('s1-depth-readout').textContent = `d = ${d.toFixed(2)} m`;
+                document.getElementById('bar-trans-r').style.width = `${trR}%`;
+                document.getElementById('bar-trans-g').style.width = `${trG}%`;
+                document.getElementById('bar-trans-b').style.width = `${trB}%`;
+                document.getElementById('txt-trans-r').textContent = `${trR}%`;
+                document.getElementById('txt-trans-g').textContent = `${trG}%`;
+                document.getElementById('txt-trans-b').textContent = `${trB}%`;
+            }
+        }
+
+        // =====================================================================
+        // 10. 실시간 상단 통계 및 우측 진단 패널 업데이트
+        // =====================================================================
+        function updateLiveDiagnostics() {
+            const stg = state.stage;
+            const elCells = document.getElementById('stat-active-cells');
+            const elParts = document.getElementById('stat-particles');
+            const elPeakLbl = document.getElementById('stat-peak-label');
+            const elPeak = document.getElementById('stat-peak');
+
+            if (stg <= 2) {
+                elCells.textContent = `0 / ${NCELLS.toLocaleString()} (0%)`;
+                elParts.textContent = '0 (셰이더 전용)';
+                elPeakLbl.textContent = '수면 변위:';
+                elPeak.textContent = '0.00 m (정적)';
+
+                if (stg === 2) {
+                    const tNorm = state.time / Math.max(0.2, state.flowPeriod);
+                    if (state.twoPhaseOn) {
+                        const p0 = tNorm - Math.floor(tNorm);
+                        const p1 = (tNorm + 0.5) - Math.floor(tNorm + 0.5);
+                        const w = Math.abs(1.0 - 2.0 * p0);
+                        document.getElementById('bar-phase0').style.width = `${(p0 * 100).toFixed(0)}%`;
+                        document.getElementById('bar-phase1').style.width = `${(p1 * 100).toFixed(0)}%`;
+                        document.getElementById('bar-phase-w').style.width = `${(w * 100).toFixed(0)}%`;
+                        document.getElementById('txt-phase0').textContent = p0.toFixed(2);
+                        document.getElementById('txt-phase1').textContent = p1.toFixed(2);
+                        document.getElementById('txt-phase-w').textContent = w.toFixed(2);
+                    } else {
+                        const raw = tNorm % 14.0;
+                        document.getElementById('bar-phase0').style.width = `${Math.min(100, raw * 18).toFixed(0)}%`;
+                        document.getElementById('bar-phase1').style.width = '0%';
+                        document.getElementById('bar-phase-w').style.width = '0%';
+                        document.getElementById('txt-phase0').textContent = `${raw.toFixed(1)}x`;
+                        document.getElementById('txt-phase1').textContent = 'OFF';
+                        document.getElementById('txt-phase-w').textContent = '0.00';
+                    }
+                }
+                return;
+            }
+
+            let activeCnt = 0;
+            let wetTotal = 0;
+            let maxRise = 0;
+            let maxSpd = 0;
+            let foamCells = 0;
+
+            for (let i = 0; i < NCELLS; i++) {
+                if (hEq[i] > 0.03) wetTotal++;
+                if (stg === 3) {
+                    if (activeMask[i] && hGrid[i] > 0.03) activeCnt++;
+                } else {
+                    if (hGrid[i] > 0.03 && !totalSolid[i]) activeCnt++;
+                }
+                if (hGrid[i] > 0.05 && !totalSolid[i] && (! (stg === 3) || activeMask[i])) {
+                    const rise = (bedTotal[i] + hGrid[i]) - WATER_DATUM;
+                    if (rise > maxRise) maxRise = rise;
+                    const spd = Math.hypot(ucGrid[i], vcGrid[i]);
+                    if (spd > maxSpd) maxSpd = spd;
+                    if (foamGrid[i] > 0.18) foamCells++;
+                }
+            }
+
+            let pActive = 0;
+            let pAir = 0;
+            let maxJump = 0;
+            for (let i = 0; i < MAX_PARTICLES; i++) {
+                const pt = particles[i];
+                if (!pt.active) continue;
+                pActive++;
+                if (pt.airborne) {
+                    pAir++;
+                    const jmp = pt.z - WATER_DATUM;
+                    if (jmp > maxJump) maxJump = jmp;
+                }
+            }
+
+            const pct = ((activeCnt / NCELLS) * 100).toFixed(1);
+            elCells.textContent = `${activeCnt.toLocaleString()} / ${NCELLS.toLocaleString()} (${pct}%)`;
+
+            if (stg === 5) {
+                elParts.textContent = `${pActive} (공중 ${pAir})`;
+                elPeakLbl.textContent = '최대 물보라 고도:';
+                elPeak.textContent = `+${Math.max(maxRise, maxJump).toFixed(2)} m`;
+
+                document.getElementById('s5-air-count').textContent = `${pAir} 개`;
+                document.getElementById('s5-max-jump').textContent = `+${maxJump.toFixed(2)} m`;
+                const fPct = wetTotal > 0 ? ((foamCells / wetTotal) * 100).toFixed(1) : '0.0';
+                document.getElementById('s5-foam-cov').textContent = `${fPct}%`;
+            } else {
+                elParts.textContent = `${pActive} (2D 수면)`;
+                elPeakLbl.textContent = '최대 선수파 상승:';
+                elPeak.textContent = `+${maxRise.toFixed(2)} m`;
+            }
+
+            if (stg === 3) {
+                const denom = Math.max(1, wetTotal);
+                const simRatio = Math.min(100, (activeCnt / denom) * 100);
+                const saveRatio = Math.max(0, 100 - simRatio);
+                document.getElementById('s3-saving-pct').textContent = `${saveRatio.toFixed(1)}% 절감`;
+                document.getElementById('bar-lod-sim').style.width = `${simRatio.toFixed(1)}%`;
+                document.getElementById('bar-lod-flow').style.width = `${saveRatio.toFixed(1)}%`;
+            }
+
+            if (stg === 4) {
+                document.getElementById('s4-bow-rise').textContent = `+${maxRise.toFixed(2)} m`;
+                document.getElementById('s4-max-speed').textContent = `${maxSpd.toFixed(2)} m/s`;
+            }
+        }
+
+        // =====================================================================
+        // 11. 단계별 UI 문맥 격리 (Context Isolation — display: none)
+        // =====================================================================
+        const STAGE_BANNERS = {
+            1: {
+                badge: 'STAGE 1 · 기준 셰이더',
+                desc: '수심별 적색광 흡수로 얕은 강가는 모래빛, 깊은 협곡은 청록색을 띠지만, 주황색 1D 스크롤 화살표가 곡류 강둑과 회색 암반을 직선으로 관통합니다.'
+            },
+            2: {
+                badge: 'STAGE 2 · 플로우 맵',
+                desc: '청록색 2D 플로우 벡터와 2-Phase 블렌딩으로 정적 강줄기와 회색 바위는 자연스럽게 우회하지만, 주황 링 동적 바위는 인식하지 못하고 그대로 관통합니다.'
+            },
+            3: {
+                badge: 'STAGE 3 · 하이브리드 LOD',
+                desc: '실선 청록 원(R_in) 내부만 실시간 천수 방정식과 입자를 계산하고, 점선 주황 원(R_out) 사이에서 원거리 플로우 맵으로 이음새 없이 전환해 연산을 80% 이상 아낍니다.'
+            },
+            4: {
+                badge: 'STAGE 4 · 2D 천수 방정식',
+                desc: '동적 바위 상류에 파란 선수파가 차오르고 청록 입자들이 바위 양옆으로 가속 우회하지만, 2D 높이장 구속(v_z = 0)으로 인해 공중 물보라는 전혀 솟구치지 못합니다.'
+            },
+            5: {
+                badge: 'STAGE 5 · 수직 운동 확장',
+                desc: '바위 경사면 충격과 유속 수렴이 수직 속도(+v_z)로 변환되어 황백색 물보라 입자가 바위 봉우리 위로 포물선을 그리며 도약하고 착수 지점에 흰 포말을 만듭니다.'
+            }
+        };
+
+        const STAGE_LEGENDS = {
+            1: [
+                { dot: 'bg-amber-200', text: '얕은 수심 (적색광 생존)' },
+                { dot: 'bg-cyan-500', text: '깊은 협곡 (청록광만 생존)' },
+                { dot: 'bg-orange-400', text: '주황 화살표: 1D 직선 UV 스크롤' },
+                { dot: 'bg-rose-500', text: 'A-B 점선: 수직 단면 절단선' }
+            ],
+            2: [
+                { dot: 'bg-cyan-400', text: '청록 화살표: 베이크된 2D 플로우 맵' },
+                { dot: 'bg-amber-400', text: '주황 링 바위: 동적 장애물 (드래그 가능)' },
+                { dot: 'bg-red-400', text: '빨간 화살표: 동적 바위를 관통하는 정적 유속' },
+                { dot: 'bg-rose-500', text: 'A-B 점선: 수직 단면 절단선' }
+            ],
+            3: [
+                { dot: 'bg-cyan-400', text: '실선 원(R_in): 실시간 SWE + 입자 구간' },
+                { dot: 'bg-amber-400', text: '점선 원(R_out): 원거리 Flow Map 전환 링' },
+                { dot: 'bg-sky-400', text: '청록 점: 근거리 활성 천수 입자' },
+                { dot: 'bg-rose-500', text: 'A-B 점선: 수직 단면 절단선' }
+            ],
+            4: [
+                { dot: 'bg-sky-400', text: '파란 실선(단면): 실시간 SWE 수면 (z = b + h)' },
+                { dot: 'bg-cyan-300', text: '청록 점: 2D 수면 구속 입자 (v_z = 0)' },
+                { dot: 'bg-amber-400', text: '주황 링 바위: 동적 충돌 바위 (드래그 가능)' },
+                { dot: 'bg-rose-500', text: 'A-B 점선: 수직 단면 절단선' }
+            ],
+            5: [
+                { dot: 'bg-amber-200', text: '황백색 원: 공중 탄도 도약 물보라 입자 (z > b + h)' },
+                { dot: 'bg-white', text: '백색 영역: 착수 및 급류 포말 (Foam)' },
+                { dot: 'bg-sky-400', text: '청록 점: 수면 결합 SWE 입자' },
+                { dot: 'bg-amber-400', text: '주황 링 바위: 동적 충돌 바위' }
+            ]
+        };
+
+        function setTool(toolName) {
+            state.tool = toolName;
+            document.querySelectorAll('.tool-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tool === toolName);
+            });
+        }
+
+        function setStage(newStage) {
+            state.stage = newStage;
+
+            document.querySelectorAll('.stage-tab').forEach(tab => {
+                const active = Number(tab.dataset.stage) === newStage;
+                tab.classList.toggle('active', active);
+                tab.classList.toggle('text-slate-300', active);
+                tab.classList.toggle('text-slate-400', !active);
+            });
+
+            // 좌측 단계별 패널 격리 (해당 단계만 표시, 나머지 display: none)
+            for (let s = 1; s <= 5; s++) {
+                document.getElementById(`ctrl-stage-${s}`).style.display = (s === newStage) ? '' : 'none';
+                document.getElementById(`info-stage-${s}`).style.display = (s === newStage) ? '' : 'none';
+            }
+
+            // 물리 실행 패널은 3~5단계에서만 표시
+            document.getElementById('panel-sim-playback').style.display = (newStage >= 3) ? '' : 'none';
+
+            // 조작 도구 버튼 단계별 노출 제어
+            const btnBoulder = document.getElementById('tool-boulder');
+            const btnCamera = document.getElementById('tool-camera');
+            const btnSplash = document.getElementById('tool-splash');
+
+            btnBoulder.style.display = (newStage >= 2) ? '' : 'none';
+            btnCamera.style.display  = (newStage === 3) ? '' : 'none';
+            btnSplash.style.display  = (newStage >= 3) ? '' : 'none';
+
+            // 현재 단계에 유효하거나 가장 직관적인 기본 도구 자동 선택
+            if (newStage === 1) {
+                setTool('slice');
+            } else if (newStage === 2) {
+                setTool('boulder');
+            } else if (newStage === 3) {
+                setTool('camera');
+            } else if (state.tool === 'camera') {
+                setTool('boulder');
+            }
+
+            // 상단 배너 갱신
+            document.getElementById('banner-badge').textContent = STAGE_BANNERS[newStage].badge;
+            document.getElementById('banner-desc').textContent = STAGE_BANNERS[newStage].desc;
+
+            // 하단 동적 범례 갱신 (현재 탭의 캔버스에 그려진 기호만 표시)
+            const legendEl = document.getElementById('dynamic-legend');
+            legendEl.innerHTML = STAGE_LEGENDS[newStage].map(item =>
+                `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${item.dot}"></span><span>${item.text}</span></span>`
+            ).join('');
+
+            rebuildDynamicBedAndSolids();
+            seedAllParticles();
+        }
+
+        // =====================================================================
+        // 12. 마우스 / 터치 직접 조작 (단면 절단선 · 동적 바위 · 카메라 창 · 물보라)
+        // =====================================================================
+        let dragState = null; // { mode: 'sliceA'|'sliceB'|'sliceBody'|'boulder'|'camera'|'splash', offsetX, offsetY }
+
+        function getLogicalPointer(e) {
+            const rect = canvas.getBoundingClientRect();
+            const lx = ((e.clientX - rect.left) / rect.width) * LOGICAL_W;
+            const ly = ((e.clientY - rect.top) / rect.height) * LOGICAL_H;
+            return {
+                lx,
+                ly,
+                gx: lx / CELL_PX,
+                gy: ly / CELL_PX
+            };
+        }
+
+        function injectSplash(gx, gy, vxImp, vyImp) {
+            const rad = 4.2;
+            const xMin = Math.max(1, Math.floor(gx - rad));
+            const xMax = Math.min(NX - 2, Math.ceil(gx + rad));
+            const yMin = Math.max(1, Math.floor(gy - rad));
+            const yMax = Math.min(NY - 2, Math.ceil(gy + rad));
+
+            for (let y = yMin; y <= yMax; y++) {
+                for (let x = xMin; x <= xMax; x++) {
+                    const i = y * NX + x;
+                    if (totalSolid[i] || hGrid[i] < 0.04) continue;
+                    const dx = (x + 0.5) - gx;
+                    const dy = (y + 0.5) - gy;
+                    const d = Math.hypot(dx, dy);
+                    if (d > rad) continue;
+                    const w = Math.cos((d / rad) * Math.PI * 0.5);
+                    hGrid[i] = Math.min(4.2, Math.max(0.03, hGrid[i] + (d > rad * 0.45 ? 0.24 : -0.18) * w));
+                    uFace[y * (NX + 1) + x] += (dx / (d + 0.3) * 1.4 + vxImp * 0.45) * w;
+                    vFace[y * NX + x] += (dy / (d + 0.3) * 1.4 + vyImp * 0.45) * w;
+                    if (state.stage === 5) {
+                        foamGrid[i] = Math.min(1.0, foamGrid[i] + 0.45 * w * state.foamGain);
+                    }
+                }
+            }
+
+            // 5단계에서는 충격 지점 입자들을 즉시 공중 물보라로 발사!
+            if (state.stage === 5 && state.vertGain > 0.05) {
+                for (let i = 0; i < MAX_PARTICLES; i++) {
+                    const pt = particles[i];
+                    if (!pt.active || pt.airborne) continue;
+                    const dx = pt.x - gx;
+                    const dy = pt.y - gy;
+                    const d = Math.hypot(dx, dy);
+                    if (d < rad * 1.1) {
+                        pt.airborne = true;
+                        pt.vz = (2.2 + Math.random() * 2.6) * state.vertGain;
+                        pt.vx += (dx / (d + 0.3)) * 1.6 + vxImp * 0.3;
+                        pt.vy += (dy / (d + 0.3)) * 1.6 + vyImp * 0.3;
+                        pt.z += 0.12;
+                        pt.foam = 1.0;
+                    }
+                }
+            }
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            const p = getLogicalPointer(e);
+            if (p.ly > TOP_H) return; // 상단 평면도에서 조작
+            canvas.setPointerCapture(e.pointerId);
+
+            // 1) 언제든 A / B 단면 핸들을 직접 잡으면 즉시 핸들 드래그 허용
+            if (Math.hypot(p.gx - state.sliceA.x, p.gy - state.sliceA.y) < 2.2) {
+                dragState = { mode: 'sliceA' };
+                return;
+            }
+            if (Math.hypot(p.gx - state.sliceB.x, p.gy - state.sliceB.y) < 2.2) {
+                dragState = { mode: 'sliceB' };
+                return;
+            }
+
+            // 2) 선택된 도구에 따른 조작
+            if (state.tool === 'camera' && state.stage === 3) {
+                state.camX = Math.max(8, Math.min(NX - 8, p.gx));
+                state.camY = Math.max(8, Math.min(NY - 8, p.gy));
+                dragState = { mode: 'camera' };
+                return;
+            }
+
+            if (state.tool === 'boulder' && state.stage >= 2) {
+                let hitIdx = -1;
+                for (let i = state.dynamicRocks.length - 1; i >= 0; i--) {
+                    const rk = state.dynamicRocks[i];
+                    if (Math.hypot(p.gx - rk.x, p.gy - rk.y) <= rk.r + 1.8) {
+                        hitIdx = i;
+                        break;
+                    }
+                }
+                if (hitIdx >= 0) {
+                    state.selectedRockIdx = hitIdx;
+                } else if (state.dynamicRocks.length > 0) {
+                    state.dynamicRocks[state.selectedRockIdx].x = Math.max(6, Math.min(NX - 6, p.gx));
+                    state.dynamicRocks[state.selectedRockIdx].y = Math.max(5, Math.min(NY - 5, p.gy));
+                    rebuildDynamicBedAndSolids();
+                }
+                dragState = { mode: 'boulder' };
+                return;
+            }
+
+            if (state.tool === 'splash' && state.stage >= 3) {
+                injectSplash(p.gx, p.gy, 0, 0);
+                dragState = { mode: 'splash', prevX: p.gx, prevY: p.gy };
+                return;
+            }
+
+            // 기본: 단면 절단선 전체 평행 이동 또는 가까운 끝점 이동
+            const midX = 0.5 * (state.sliceA.x + state.sliceB.x);
+            const midY = 0.5 * (state.sliceA.y + state.sliceB.y);
+            dragState = {
+                mode: 'sliceBody',
+                offAX: state.sliceA.x - p.gx,
+                offAY: state.sliceA.y - p.gy,
+                offBX: state.sliceB.x - p.gx,
+                offBY: state.sliceB.y - p.gy,
+                midX, midY
+            };
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (!dragState) return;
+            const p = getLogicalPointer(e);
+            const gx = Math.max(3, Math.min(NX - 3, p.gx));
+            const gy = Math.max(3, Math.min(NY - 3, p.gy));
+
+            if (dragState.mode === 'sliceA') {
+                state.sliceA.x = gx;
+                state.sliceA.y = gy;
+            } else if (dragState.mode === 'sliceB') {
+                state.sliceB.x = gx;
+                state.sliceB.y = gy;
+            } else if (dragState.mode === 'sliceBody') {
+                state.sliceA.x = Math.max(3, Math.min(NX - 3, gx + dragState.offAX));
+                state.sliceA.y = Math.max(3, Math.min(NY - 3, gy + dragState.offAY));
+                state.sliceB.x = Math.max(3, Math.min(NX - 3, gx + dragState.offBX));
+                state.sliceB.y = Math.max(3, Math.min(NY - 3, gy + dragState.offBY));
+            } else if (dragState.mode === 'camera') {
+                state.camX = Math.max(6, Math.min(NX - 6, gx));
+                state.camY = Math.max(6, Math.min(NY - 6, gy));
+            } else if (dragState.mode === 'boulder') {
+                const rk = state.dynamicRocks[state.selectedRockIdx];
+                if (rk) {
+                    rk.x = Math.max(6, Math.min(NX - 6, gx));
+                    rk.y = Math.max(5, Math.min(NY - 5, gy));
+                    rebuildDynamicBedAndSolids();
+                }
+            } else if (dragState.mode === 'splash') {
+                const vx = Math.max(-4, Math.min(4, (gx - dragState.prevX) * 2.2));
+                const vy = Math.max(-4, Math.min(4, (gy - dragState.prevY) * 2.2));
+                injectSplash(gx, gy, vx, vy);
+                dragState.prevX = gx;
+                dragState.prevY = gy;
+            }
+        });
+
+        window.addEventListener('pointerup', () => { dragState = null; });
+
+        // =====================================================================
+        // 13. UI 컨트롤 이벤트 바인딩
+        // =====================================================================
+        document.querySelectorAll('.stage-tab').forEach(btn => {
+            btn.addEventListener('click', () => setStage(Number(btn.dataset.stage)));
+        });
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                buildValleyPreset(btn.dataset.preset);
+            });
+        });
+
+        document.getElementById('btn-reset-scene').addEventListener('click', () => {
+            buildValleyPreset(state.preset);
+        });
+
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+            btn.addEventListener('click', () => setTool(btn.dataset.tool));
+        });
+
+        document.getElementById('btn-slice-long').addEventListener('click', alignSliceLongitudinal);
+        document.getElementById('btn-slice-cross').addEventListener('click', alignSliceCross);
+
+        // 재생 / 일시정지 / +1 스텝
+        const btnPlay = document.getElementById('btn-play-toggle');
+        const simBadge = document.getElementById('sim-step-badge');
+        btnPlay.addEventListener('click', () => {
+            state.playing = !state.playing;
+            btnPlay.textContent = state.playing ? '일시정지' : '재생';
+            simBadge.textContent = state.playing ? '실행 중' : '일시정지됨';
+        });
+
+        document.getElementById('btn-step-once').addEventListener('click', () => {
+            state.playing = false;
+            btnPlay.textContent = '재생';
+            simBadge.textContent = '+1 스텝 실행';
+            advancePhysicsOneFrame();
+        });
+
+        document.getElementById('btn-calm-water').addEventListener('click', resetWaterAndParticles);
+
+        document.getElementById('btn-add-boulder').addEventListener('click', () => {
+            if (state.dynamicRocks.length >= 5) return;
+            const x = 42 + Math.random() * 34;
+            const cl = getCenterline(x, state.preset);
+            state.dynamicRocks.push({
+                x,
+                y: cl.cy + (Math.random() * 2 - 1) * 4.0,
+                r: 3.4 + Math.random() * 1.1,
+                crest: 1.05
+            });
+            state.selectedRockIdx = state.dynamicRocks.length - 1;
+            rebuildDynamicBedAndSolids();
+            setTool('boulder');
+        });
+
+        document.getElementById('btn-clear-boulders').addEventListener('click', () => {
+            state.dynamicRocks = state.dynamicRocks.slice(0, 1);
+            state.selectedRockIdx = 0;
+            rebuildDynamicBedAndSolids();
+        });
+
+        // Stage 1 슬라이더
+        const bindSlider = (id, valId, fmt, cb) => {
+            const el = document.getElementById(id);
+            const vEl = document.getElementById(valId);
+            el.addEventListener('input', () => {
+                const v = parseFloat(el.value);
+                vEl.textContent = fmt(v);
+                cb(v);
+            });
+        };
+
+        bindSlider('slider-sigma-r', 'val-sigma-r', v => `${v.toFixed(2)} m⁻¹`, v => { state.sigmaR = v; });
+        bindSlider('slider-sigma-gb', 'val-sigma-gb', v => `${v.toFixed(2)} m⁻¹`, v => { state.sigmaGB = v; });
+        bindSlider('slider-fresnel', 'val-fresnel', v => v.toFixed(2), v => { state.fresnel = v; });
+        bindSlider('slider-scroll-1d', 'val-scroll-1d', v => `${v.toFixed(2)}x`, v => { state.scroll1D = v; });
+        document.getElementById('chk-s1-arrows').addEventListener('change', e => { state.showS1Arrows = e.target.checked; });
+
+        // Stage 2 컨트롤
+        const btn2Phase = document.getElementById('btn-toggle-2phase');
+        const badge2Phase = document.getElementById('s2-mode-badge');
+        btn2Phase.addEventListener('click', () => {
+            state.twoPhaseOn = !state.twoPhaseOn;
+            if (state.twoPhaseOn) {
+                btn2Phase.textContent = 'ON (끊김 없음)';
+                btn2Phase.className = 'px-2.5 py-1 rounded text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition';
+                badge2Phase.textContent = '2-Phase 활성';
+                badge2Phase.className = 'text-emerald-400';
+            } else {
+                btn2Phase.textContent = 'OFF (UV 늘어남!)';
+                btn2Phase.className = 'px-2.5 py-1 rounded text-xs font-mono font-semibold bg-rose-500/25 text-rose-300 border border-rose-500/40 transition';
+                badge2Phase.textContent = '단일 위상 (왜곡)';
+                badge2Phase.className = 'text-rose-400';
+            }
+        });
+        bindSlider('slider-flow-period', 'val-flow-period', v => `${v.toFixed(1)} 초`, v => { state.flowPeriod = v; });
+        document.getElementById('chk-s2-vectors').addEventListener('change', e => { state.showS2Vectors = e.target.checked; });
+
+        // Stage 3 컨트롤
+        bindSlider('slider-lod-rin', 'val-lod-rin', v => `${v.toFixed(0)} 셀`, v => { state.lodRin = v; });
+        bindSlider('slider-lod-blend', 'val-lod-blend', v => `${v.toFixed(0)} 셀`, v => { state.lodBlend = v; });
+        const btnSponge = document.getElementById('btn-toggle-sponge');
+        btnSponge.addEventListener('click', () => {
+            state.spongeOn = !state.spongeOn;
+            if (state.spongeOn) {
+                btnSponge.textContent = 'ON (연속 유입)';
+                btnSponge.className = 'px-2.5 py-1 rounded text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition';
+            } else {
+                btnSponge.textContent = 'OFF (경계 반사!)';
+                btnSponge.className = 'px-2.5 py-1 rounded text-xs font-mono font-semibold bg-rose-500/25 text-rose-300 border border-rose-500/40 transition';
+            }
+        });
+
+        // Stage 4 컨트롤
+        bindSlider('slider-inflow', 'val-inflow', v => `${v.toFixed(2)}x`, v => { state.inflowScale = v; });
+        bindSlider('slider-swe-g', 'val-swe-g', v => `${v.toFixed(2)}x`, v => { state.sweGScale = v; });
+        document.getElementById('chk-s4-particles').addEventListener('change', e => { state.showS4Particles = e.target.checked; });
+        document.getElementById('chk-s4-vectors').addEventListener('change', e => { state.showS4Vectors = e.target.checked; });
+
+        // Stage 5 컨트롤
+        bindSlider('slider-vert-gain', 'val-vert-gain', v => `${v.toFixed(2)}x`, v => { state.vertGain = v; });
+        bindSlider('slider-ballistic-g', 'val-ballistic-g', v => `${v.toFixed(1)} m/s²`, v => { state.ballisticG = v; });
+        bindSlider('slider-foam-gain', 'val-foam-gain', v => `${v.toFixed(2)}x`, v => { state.foamGain = v; });
+
+        // =====================================================================
+        // 14. 고정 비율 리사이즈 동기화 & 메인 루프 (피드백 루프 원천 차단)
+        // =====================================================================
+        function syncCanvasSize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const cssW = wrap.clientWidth;
+            const cssH = Math.round(cssW * (LOGICAL_H / LOGICAL_W));
+            const targetW = Math.max(300, Math.round(cssW * dpr));
+            const targetH = Math.max(250, Math.round(cssH * dpr));
+            if (Math.abs(canvas.width - targetW) > 1 || Math.abs(canvas.height - targetH) > 1) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+            ctx.setTransform(canvas.width / LOGICAL_W, 0, 0, canvas.height / LOGICAL_H, 0, 0);
+        }
+
+        function advancePhysicsOneFrame() {
+            state.time += 1 / 60;
+            if (state.stage >= 3) {
+                stepSWESubstep(0.045);
+                stepSWESubstep(0.045);
+                updateParticles(0.09);
+            }
+        }
+
+        function frame() {
+            syncCanvasSize();
+            if (state.playing) {
+                advancePhysicsOneFrame();
+            }
+            renderTopDownView();
+            renderCrossSectionView();
+            updateLiveDiagnostics();
+            requestAnimationFrame(frame);
+        }
+
+        // 초기 실행
+        buildValleyPreset('meander');
+        setStage(1);
+        requestAnimationFrame(frame);
+    })();
+    </script>
+</body>
+</html>

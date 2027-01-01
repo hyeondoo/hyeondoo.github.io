@@ -1,0 +1,2745 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Silhouette POM &amp; Pixel Depth Offset (SV_Depth) 인터랙티브 시뮬레이터</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background: #070b14; color: #e2e8f0; margin: 0; overflow-x: hidden; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b1120; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        canvas { display: block; touch-action: none; }
+        .panel { background: #0f172a; border: 1px solid #1e293b; border-radius: 0.75rem; }
+        .stage-tab.active {
+            background: #1e293b;
+            color: #38bdf8;
+            border-bottom: 2px solid #38bdf8;
+        }
+        .tool-btn.active {
+            background: #0284c7;
+            color: #ffffff;
+            border-color: #38bdf8;
+            box-shadow: 0 0 10px rgba(2, 132, 199, 0.35);
+        }
+        .preset-btn.active {
+            border-color: #38bdf8;
+            background: #1e293b;
+            color: #f8fafc;
+        }
+        input[type=range] { -webkit-appearance: none; background: transparent; width: 100%; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 13px; width: 13px; border-radius: 50%;
+            background: #38bdf8; cursor: pointer; margin-top: -4.5px;
+            box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; cursor: pointer; background: #334155; border-radius: 2px;
+        }
+
+        /* 3단 반응형 그리드 & 리사이즈 루프 없는 고정 비율 캔버스 래퍼 */
+        .app-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            align-items: start;
+            width: 100%;
+            max-width: 1860px;
+            margin: 0 auto;
+            padding: 14px;
+        }
+        @media (min-width: 1024px) {
+            .app-grid {
+                grid-template-columns: 260px minmax(0, 1fr) 365px;
+            }
+        }
+        @media (min-width: 1400px) {
+            .app-grid {
+                grid-template-columns: 275px minmax(0, 1fr) 395px;
+            }
+        }
+        .canvas-outer {
+            width: 100%;
+            max-width: 820px;
+            margin: 0 auto;
+        }
+        #canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 73.6842%; /* 760 x 560 (19:14) 고정 비율 */
+            box-sizing: content-box;
+            background: #020617;
+            overflow: hidden;
+        }
+        #main-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        #preview-wrap {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 13.5%;
+            box-sizing: content-box;
+            background: #020617;
+            overflow: hidden;
+        }
+        #preview-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        #compare-wrap {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 36%;
+            box-sizing: content-box;
+            background: #020617;
+            overflow: hidden;
+        }
+        #compare-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-sm selection:bg-sky-500/30">
+
+    <!-- 상단 헤더 & 5단계 탭 -->
+    <header class="bg-slate-950/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md">
+        <div class="max-w-[1860px] mx-auto px-4 pt-3 pb-0">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-2.5">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center font-mono font-bold text-xs text-white shadow-lg shadow-sky-500/20">
+                        POM
+                    </div>
+                    <div>
+                        <h1 class="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
+                            로우폴리 Silhouette POM &amp; Pixel Depth Offset 단계별 시각화
+                        </h1>
+                        <p class="text-[11px] text-slate-400">
+                            단 3개의 평면 선분과 하이트맵만으로 돌출 차폐·외곽 실루엣·자체 그림자·깊이 교차가 완성되는 과정을 비교해 보세요
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 상단 실시간 상태 배지 -->
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">렌더 정점:</span>
+                        <span id="top-verts" class="text-sky-400 font-semibold">4 정점</span>
+                    </div>
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">시선 텍스처 샘플:</span>
+                        <span id="top-samples" class="text-emerald-400 font-semibold">1회</span>
+                    </div>
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">GPU Early-Z:</span>
+                        <span id="top-earlyz" class="text-amber-400 font-semibold">활성 (기본 Z)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5단계 탭 -->
+            <nav class="flex overflow-x-auto gap-1 -mb-px" id="stage-tabs">
+                <button data-stage="1" class="stage-tab active px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-300 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    1. 로우폴리 + 노멀 맵 (기준)
+                </button>
+                <button data-stage="2" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    2. Steep POM (레이마칭 + 보간)
+                </button>
+                <button data-stage="3" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    3. Silhouette POM + 자체 그림자
+                </button>
+                <button data-stage="4" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    4. PDO (SV_Depth) &amp; 글리치 분석
+                </button>
+                <button data-stage="5" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    5. 기법별 실시간 비교
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 메인 3단 레이아웃 -->
+    <main class="app-grid flex-1">
+
+        <!-- 좌측 사이드바: 하이트맵 프리셋, 조각 도구, 현재 단계 전용 옵션 -->
+        <aside class="flex flex-col gap-3 min-w-0">
+
+            <!-- 하이트맵 프리셋 -->
+            <section class="panel p-3">
+                <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">하이트맵 프로파일 프리셋</h2>
+                <div class="grid grid-cols-1 gap-1.5" id="preset-buttons">
+                    <button data-preset="masonry" class="preset-btn active text-left px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs flex justify-between items-center transition">
+                        <span>석재 벽돌 (깊은 줄눈 &amp; 코너 돌)</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">추천</span>
+                    </button>
+                    <button data-preset="cliff" class="preset-btn text-left px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs transition">
+                        거친 절벽 (날카로운 암석 능선)
+                    </button>
+                    <button data-preset="cobble" class="preset-btn text-left px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs transition">
+                        둥근 자갈벽 (곡면 돌출 요철)
+                    </button>
+                </div>
+            </section>
+
+            <!-- 마우스 조작 모드 & 공통 돌출 스케일 -->
+            <section class="panel p-3">
+                <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">캔버스 조작 도구</h2>
+                <div class="grid grid-cols-1 gap-1.5 mb-2.5" id="tool-buttons">
+                    <button data-tool="drag" class="tool-btn active px-2.5 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs flex items-center justify-between">
+                        <span>핸들 드래그 (카메라·광원·시선)</span>
+                        <span class="font-mono text-[10px] opacity-80">이동</span>
+                    </button>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button data-tool="raise" class="tool-btn px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs text-center">
+                            돌 높이기 (+)
+                        </button>
+                        <button data-tool="carve" class="tool-btn px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs text-center">
+                            틈새 파기 (-)
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-300" id="lbl-height-scale">돌출 높이 스케일 (Height)</span>
+                        <span id="val-height" class="font-mono text-sky-400">48 px</span>
+                    </div>
+                    <input type="range" id="sl-height" min="18" max="82" step="1" value="48">
+                </div>
+            </section>
+
+            <!-- Stage 2~4 전용: 레이마칭 파라미터 -->
+            <section class="panel p-3 flex flex-col gap-2.5 text-xs" id="ctrl-raymarch" style="display: none;">
+                <h2 class="text-[11px] font-semibold text-sky-300 uppercase tracking-wider">레이마칭 분할 설정</h2>
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-300">레이마칭 층 수 (Steps N)</span>
+                        <span id="val-steps" class="font-mono text-sky-400">14 층</span>
+                    </div>
+                    <input type="range" id="sl-steps" min="3" max="36" step="1" value="14">
+                </div>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                    <span class="text-emerald-300">직전·현재 스텝 선형 보간</span>
+                    <input type="checkbox" id="tg-interp" checked class="accent-emerald-500 w-4 h-4">
+                </label>
+            </section>
+
+            <!-- Stage 2~3 전용: 검사 시선 한 스텝씩 실행 -->
+            <section class="panel p-3 flex flex-col gap-2" id="anim-panel" style="display: none;">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">시선 마칭 한 단계씩 보기</h2>
+                    <span id="anim-badge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">전체 완료</span>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    노란 검사 시선이 바깥 층부터 한 칸씩 내려가며 돌 높이 <code class="text-slate-200">H(u)</code>와 비교하는 과정을 추적합니다.
+                </p>
+                <div class="grid grid-cols-3 gap-1">
+                    <button id="btn-step-play" class="px-2 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">▶ 재생</button>
+                    <button id="btn-step-next" class="px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">+1 스텝</button>
+                    <button id="btn-step-all" class="px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300">전체 완료</button>
+                </div>
+            </section>
+
+            <!-- Stage 3~4 전용: 프리즘 쉘 실루엣 & 자체 그림자 토글 -->
+            <section class="panel p-3 flex flex-col gap-2 text-xs" id="ctrl-silhouette" style="display: none;">
+                <h2 class="text-[11px] font-semibold text-violet-300 uppercase tracking-wider">실루엣 &amp; 그림자 옵션</h2>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                    <span class="text-violet-200">외곽 프리즘 쉘 &amp; 범위 밖 discard</span>
+                    <input type="checkbox" id="tg-shell" checked class="accent-violet-500 w-4 h-4">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                    <span class="text-amber-200">광원 방향 2차 자체 그림자 레이</span>
+                    <input type="checkbox" id="tg-shadow" checked class="accent-amber-500 w-4 h-4">
+                </label>
+            </section>
+
+            <!-- Stage 4 전용: PDO (SV_Depth) & 글리치 재현 컨트롤 -->
+            <section class="panel p-3 flex flex-col gap-2 text-xs" id="ctrl-pdo-glitch" style="display: none;">
+                <h2 class="text-[11px] font-semibold text-cyan-300 uppercase tracking-wider">Z-버퍼 재작성 &amp; 글리치 실험</h2>
+
+                <label class="flex items-center justify-between cursor-pointer py-1 px-2 rounded bg-cyan-950/50 border border-cyan-500/30">
+                    <span class="text-cyan-200 font-semibold">PDO (SV_Depth 깊이 재작성)</span>
+                    <input type="checkbox" id="tg-pdo" checked class="accent-cyan-400 w-4 h-4">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                    <span class="text-slate-200">보수적 깊이 (안쪽 오프셋 → Early-Z)</span>
+                    <input type="checkbox" id="tg-conservative-z" checked class="accent-emerald-500 w-4 h-4">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                    <span class="text-slate-200">코너 정점 마이터 결합 (균열 방지)</span>
+                    <input type="checkbox" id="tg-miter" checked class="accent-sky-500 w-4 h-4">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer py-0.5">
+                    <span class="text-slate-300">프리즘 쉘 두께를 48px로 고정</span>
+                    <input type="checkbox" id="tg-lock-shell" class="accent-rose-500 w-4 h-4">
+                </label>
+
+                <div class="pt-1.5 border-t border-slate-800">
+                    <div class="text-[11px] text-rose-300 font-semibold mb-1.5">대표 POM 글리치 원클릭 재현</div>
+                    <div class="grid grid-cols-1 gap-1">
+                        <button id="btn-glitch-step" class="text-left px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-[11px] text-amber-200 transition">
+                            ① 비스듬한 각도 계단 현상 (Stepping)
+                        </button>
+                        <button id="btn-glitch-clip" class="text-left px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-rose-500/30 text-[11px] text-rose-200 transition">
+                            ② 프리즘 쉘 상단 절단 &amp; 코너 균열
+                        </button>
+                        <button id="btn-glitch-z" class="text-left px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500/30 text-[11px] text-cyan-200 transition">
+                            ③ 오브젝트 깊이 교차 오류 (PDO OFF)
+                        </button>
+                        <button id="btn-glitch-reset" class="text-center px-2 py-1.5 rounded bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-[11px] text-emerald-300 font-medium transition mt-0.5">
+                            정상 최적 상태로 복구
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <!-- 중앙 컬럼: 2D 단면 인터랙티브 캔버스 + 1D 카메라 화면/Z버퍼 바 -->
+        <section class="flex flex-col gap-2.5 min-w-0 w-full">
+            <div class="canvas-outer">
+                <!-- 메인 2D 단면 캔버스 -->
+                <div id="canvas-wrap" class="panel">
+                    <canvas id="main-canvas"></canvas>
+                    <div id="canvas-hint" class="absolute top-2.5 left-2.5 pointer-events-none px-2.5 py-1 rounded bg-slate-950/85 border border-slate-800 text-[11px] text-slate-300 backdrop-blur-sm" style="z-index:2;">
+                        카메라·광원·노란 검사 시선 끝점을 드래그해 시차와 실루엣 변화를 확인하세요
+                    </div>
+                </div>
+
+                <!-- 실시간 카메라 1D 픽셀 & Z-버퍼 깊이 프리뷰 바 (Stage 1~4 표시, Stage 5에서는 4단 비교 스트립으로 확장) -->
+                <div id="single-preview-card" class="mt-2.5 panel p-2.5">
+                    <div class="flex items-center justify-between text-[11px] mb-1.5">
+                        <span class="font-semibold text-slate-200">카메라 시야각(FOV) 실시간 렌더링 &amp; 하드웨어 Z-버퍼</span>
+                        <span class="font-mono text-[10px] text-slate-400">가로 96 픽셀 (▲ 노란 화살표 = 현재 검사 시선 픽셀)</span>
+                    </div>
+                    <div id="preview-wrap" class="rounded border border-slate-800">
+                        <canvas id="preview-canvas"></canvas>
+                    </div>
+                </div>
+
+                <!-- Stage 5 전용: 4단계 동기화 실시간 픽셀/Z-버퍼 스트립 -->
+                <div id="stage5-strip-card" class="mt-2.5 panel p-3" style="display: none;">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-2">
+                        <span class="font-semibold text-sky-300">동일 카메라·광원·교차 박스 기준 1~4단계 실시간 화면 &amp; Z-버퍼 동시 비교</span>
+                        <span class="font-mono text-[10px] text-slate-400">위 캔버스에서 카메라나 초록 박스를 드래그하면 4줄이 동시에 갱신됩니다</span>
+                    </div>
+                    <div id="compare-wrap" class="rounded border border-slate-800">
+                        <canvas id="compare-canvas"></canvas>
+                    </div>
+                </div>
+
+                <!-- 동적 문맥 격리 범례 (현재 캔버스에 그려진 요소만 표시) -->
+                <div class="mt-2.5 panel px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <div class="flex flex-wrap items-center gap-3" id="legend-items"></div>
+                    <span class="font-mono text-[10px] text-slate-500">2D 벽면 단면 (3 세그먼트 · 2 볼록 코너)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 우측 사이드바: 현재 단계 시각 가이드 + 문맥별 전용 측정/진단 패널 -->
+        <aside class="flex flex-col gap-3 min-w-0">
+
+            <!-- 현재 단계 시각 설명 카드 -->
+            <section class="panel p-3.5 border-sky-500/30">
+                <div class="flex items-center gap-2 mb-2">
+                    <span id="stage-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 font-mono">STAGE 1</span>
+                    <h2 id="stage-title" class="text-sm font-bold text-slate-100">로우폴리 + 노멀 맵 (기준)</h2>
+                </div>
+                <div id="stage-desc" class="text-xs text-slate-300 leading-relaxed space-y-2"></div>
+                <div id="stage-formula" class="mt-2.5 font-mono text-[11px] bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-emerald-300 overflow-x-auto whitespace-pre"></div>
+            </section>
+
+            <!-- Stage 1~4 전용: 노란 검사 시선 실시간 수치 패널 -->
+            <section class="panel p-3.5" id="ray-inspector-panel">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-xs font-bold text-slate-200">선택된 검사 시선 (노란 실선) 측정값</h2>
+                    <span id="ray-status-pill" class="font-mono text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">평면 히트</span>
+                </div>
+
+                <div class="space-y-1.5 text-xs font-mono">
+                    <div class="flex justify-between py-1 border-b border-slate-800/80">
+                        <span class="text-slate-400 font-sans">시선 입사각 <code class="text-slate-300">dot(-V, N)</code></span>
+                        <span id="ins-ndotv" class="text-slate-200">0.00</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-800/80">
+                        <span class="text-slate-400 font-sans">진입 기준 UV (<code class="text-sky-300">UV_0</code>)</span>
+                        <span id="ins-uv0" class="text-sky-300">0.000</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-800/80" id="row-parallax" style="display: none;">
+                        <span class="text-slate-400 font-sans">최종 히트 UV (<code class="text-emerald-300">UV_hit</code>)</span>
+                        <span id="ins-uvhit" class="text-emerald-300">0.000</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-800/80" id="row-steps" style="display: none;">
+                        <span class="text-slate-400 font-sans">실행된 마칭 층 수</span>
+                        <span id="ins-steps" class="text-amber-300">0 / 14</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-800/80" id="row-shadow" style="display: none;">
+                        <span class="text-slate-400 font-sans">광원 가시성 (자체 그림자)</span>
+                        <span id="ins-shadow" class="text-amber-300">직사광 100%</span>
+                    </div>
+                    <div class="flex justify-between py-1" id="row-zdepth">
+                        <span class="text-slate-400 font-sans">기록된 Z-버퍼 깊이</span>
+                        <span id="ins-zdepth" class="text-cyan-300">0.0 px</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Stage 4 전용: 실시간 아티팩트(글리치) & Early-Z 진단 카드 -->
+            <section class="panel p-3.5 space-y-2.5" id="glitch-diag-panel" style="display: none;">
+                <h2 class="text-xs font-bold text-slate-100">실시간 글리치 &amp; GPU 비용 진단</h2>
+
+                <div id="diag-stepping" class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] leading-relaxed">
+                    <div class="flex items-center justify-between font-semibold mb-0.5">
+                        <span class="text-slate-200">① 계단 현상 / 레이어 스킵</span>
+                        <span id="badge-stepping" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">정상</span>
+                    </div>
+                    <p id="desc-stepping" class="text-slate-400">층 수와 선형 보간이 충분해 돌 봉우리를 안정적으로 추적합니다.</p>
+                </div>
+
+                <div id="diag-clipping" class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] leading-relaxed">
+                    <div class="flex items-center justify-between font-semibold mb-0.5">
+                        <span class="text-slate-200">② 프리즘 쉘 절단 &amp; 코너 균열</span>
+                        <span id="badge-clipping" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">수밀 유지</span>
+                    </div>
+                    <p id="desc-clipping" class="text-slate-400">프리즘 쉘이 최대 돌 높이를 감싸고 마이터 결합으로 코너가 닫혀 있습니다.</p>
+                </div>
+
+                <div id="diag-earlyz" class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] leading-relaxed">
+                    <div class="flex items-center justify-between font-semibold mb-0.5">
+                        <span class="text-slate-200">③ SV_Depth &amp; Early-Z 트레이드오프</span>
+                        <span id="badge-earlyz" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Early-Z 보존</span>
+                    </div>
+                    <p id="desc-earlyz" class="text-slate-400">외곽 쉘에서 안쪽(+Δz)으로만 깊이를 밀어 넣으므로 보수적 깊이 출력으로 전경 가림 컬링이 유지됩니다.</p>
+                </div>
+            </section>
+
+            <!-- Stage 5 전용: 기법별 정량 비교표 -->
+            <section class="panel p-3.5" id="stage5-table-panel" style="display: none;">
+                <h2 class="text-xs font-bold text-slate-100 mb-2">렌더링 기법별 정량 비교표</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-[11px] text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-slate-400">
+                                <th class="py-1.5 pr-2">기법</th>
+                                <th class="py-1.5 px-1.5">정점 수</th>
+                                <th class="py-1.5 px-1.5">외곽 실루엣</th>
+                                <th class="py-1.5 px-1.5">오브젝트 교차</th>
+                                <th class="py-1.5 pl-1.5">픽셀 샘플</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                            <tr>
+                                <td class="py-2 pr-2 font-medium text-slate-200">1. Normal Map</td>
+                                <td class="py-2 px-1.5 font-mono text-emerald-400">4</td>
+                                <td class="py-2 px-1.5 text-rose-400">평면 직선</td>
+                                <td class="py-2 px-1.5 text-rose-400">평면 관통</td>
+                                <td class="py-2 pl-1.5 font-mono">1회</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2 pr-2 font-medium text-slate-200">2. Steep POM</td>
+                                <td class="py-2 px-1.5 font-mono text-emerald-400">4</td>
+                                <td class="py-2 px-1.5 text-rose-400">평면 절단</td>
+                                <td class="py-2 px-1.5 text-rose-400">평면 관통</td>
+                                <td class="py-2 pl-1.5 font-mono text-amber-300" id="tb-pom-samples">14회</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2 pr-2 font-medium text-violet-300">3. Silhouette POM</td>
+                                <td class="py-2 px-1.5 font-mono text-sky-400">8 (쉘)</td>
+                                <td class="py-2 px-1.5 text-emerald-400">실제 돌 요철</td>
+                                <td class="py-2 px-1.5 text-amber-300">쉘 평면 가림</td>
+                                <td class="py-2 pl-1.5 font-mono text-amber-300" id="tb-sil-samples">26회</td>
+                            </tr>
+                            <tr class="bg-sky-950/30">
+                                <td class="py-2 pr-2 font-semibold text-cyan-300">4. Sil-POM + PDO</td>
+                                <td class="py-2 px-1.5 font-mono text-sky-400">8 (쉘)</td>
+                                <td class="py-2 px-1.5 text-emerald-400">실제 돌 요철</td>
+                                <td class="py-2 px-1.5 text-emerald-400 font-semibold">돌·틈새 정확 맞물림</td>
+                                <td class="py-2 pl-1.5 font-mono text-amber-300" id="tb-pdo-samples">26회</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2 pr-2 font-medium text-slate-400">고밀도 변위 메시</td>
+                                <td class="py-2 px-1.5 font-mono text-rose-400">65,536+</td>
+                                <td class="py-2 px-1.5 text-emerald-400">실제 폴리곤</td>
+                                <td class="py-2 px-1.5 text-emerald-400">실제 폴리곤</td>
+                                <td class="py-2 pl-1.5 font-mono text-emerald-400">1회</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mt-2.5 text-[11px] text-slate-400 leading-relaxed">
+                    위 4줄 실시간 스트립에서 <strong class="text-violet-300">3단계</strong>부터 양끝 하늘 배경 쪽으로 돌 실루엣이 넓어지고, <strong class="text-cyan-300">4단계</strong>에서만 초록색 교차 박스가 돌 사이 오목한 틈새마다 끼어드는 것을 확인할 수 있습니다.
+                </p>
+            </section>
+        </aside>
+    </main>
+
+    <script>
+    (() => {
+        // =====================================================================
+        // 1. 논리 좌표계 & 3-세그먼트 볼록 코너 석재 벽 기하 구조
+        // =====================================================================
+        const VW = 760;
+        const VH = 560;
+        const TEX_RES = 256;
+        const heightTex = new Float32Array(TEX_RES);
+        const albedoTex = new Float32Array(TEX_RES); // 돌/줄눈 밝기 변화
+
+        // 3개 동일 길이(150px) 세그먼트: 상단 경사면 -> 중앙 수직면 -> 하단 경사면
+        const SEG_LEN = 150;
+        const DEG = 46 * Math.PI / 180;
+        const BASE_VERTS = [
+            { x: 470 + SEG_LEN * Math.cos(DEG), y: 205 - SEG_LEN * Math.sin(DEG) }, // B0
+            { x: 470, y: 205 },                                                     // B1 (볼록 코너 1)
+            { x: 470, y: 355 },                                                     // B2 (볼록 코너 2)
+            { x: 470 + SEG_LEN * Math.cos(DEG), y: 355 + SEG_LEN * Math.sin(DEG) }  // B3
+        ];
+
+        // 세그먼트 탄젠트 및 바깥쪽(왼쪽) 단위 법선 계산
+        const SEGMENTS = [];
+        for (let k = 0; k < 3; k++) {
+            const a = BASE_VERTS[k];
+            const b = BASE_VERTS[k + 1];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len = Math.hypot(dx, dy);
+            const tx = dx / len;
+            const ty = dy / len;
+            // B0->B3는 위에서 아래(+y) 방향이므로 바깥쪽(왼쪽, -x) 법선은 (-ty, tx)
+            const nx = -ty;
+            const ny = tx;
+            SEGMENTS.push({ index: k, a, b, len, tx, ty, nx, ny });
+        }
+
+        // 수밀(Watertight) 사다리꼴 프리즘을 위한 정점 마이터(Miter) 돌출 벡터
+        // dot(MITER[k], n_seg) == 1.0 을 만족해 외곽 쉘 선분이 기본 선분과 정확히 평행함
+        const MITER_DIRS = [];
+        for (let i = 0; i < 4; i++) {
+            if (i === 0) {
+                MITER_DIRS.push({ x: SEGMENTS[0].nx, y: SEGMENTS[0].ny });
+            } else if (i === 3) {
+                MITER_DIRS.push({ x: SEGMENTS[2].nx, y: SEGMENTS[2].ny });
+            } else {
+                const nA = SEGMENTS[i - 1];
+                const nB = SEGMENTS[i];
+                let mx = nA.nx + nB.nx;
+                let my = nA.ny + nB.ny;
+                const mLen = Math.hypot(mx, my);
+                mx /= mLen;
+                my /= mLen;
+                const proj = mx * nB.nx + my * nB.ny;
+                MITER_DIRS.push({ x: mx / proj, y: my / proj });
+            }
+        }
+
+        // =====================================================================
+        // 2. 시뮬레이터 상태
+        // =====================================================================
+        const state = {
+            stage: 1,
+            preset: 'masonry',
+            tool: 'drag',
+
+            heightScale: 48,
+            lockedShellHeight: 48,
+            lockShell: false,
+
+            raySteps: 14,
+            linearInterp: true,
+
+            shellEnabled: true,
+            selfShadow: true,
+
+            pdoEnabled: true,
+            conservativeZ: true,
+            miterJoin: true,
+
+            // 단일 스텝 애니메이션 (null 이면 전체 완료)
+            stepLimit: null,
+            animTimer: null,
+
+            // 인터랙티브 핸들 좌표
+            camera: { x: 118, y: 142, fovDeg: 54 },
+            light: { x: 185, y: 74 },
+            // 검사 시선이 향하는 기준점 (드래그 가능)
+            inspectTarget: { x: 470, y: 274 },
+            // Stage 4 교차 테스트 오브젝트 (드래그 가능)
+            probeBox: { x: 446, y: 286, w: 46, h: 92 },
+
+            dragging: null,
+            dragOffset: { x: 0, y: 0 }
+        };
+
+        // =====================================================================
+        // 3. 하이트맵 생성 & 샘플링 유틸리티
+        // =====================================================================
+        function buildPreset(name) {
+            state.preset = name;
+            for (let i = 0; i < TEX_RES; i++) {
+                const u = i / (TEX_RES - 1);
+                let h = 0.5;
+                let alb = 0.75;
+
+                if (name === 'masonry') {
+                    // 7개의 깎인 석재 블록과 깊은 줄눈 (코너 u≈0.333, 0.667 근처에 돌 모서리와 줄눈 배치)
+                    const blocks = 7.0;
+                    const scaled = u * blocks + 0.18;
+                    const idx = Math.floor(scaled);
+                    const f = scaled - idx;
+                    // 줄눈 구간: f < 0.16 또는 f > 0.92
+                    const mortarLeft = smoothstep(0.10, 0.23, f);
+                    const mortarRight = 1.0 - smoothstep(0.84, 0.96, f);
+                    const stoneMask = mortarLeft * mortarRight;
+                    const crown = 0.82 + 0.11 * Math.sin(idx * 2.1 + 0.7) + 0.04 * Math.sin(f * Math.PI);
+                    const micro = 0.025 * Math.sin(u * 95.0) * stoneMask;
+                    h = 0.08 + stoneMask * (crown - 0.08) + micro;
+                    alb = 0.36 + stoneMask * (0.42 + 0.08 * Math.cos(idx * 1.7));
+                } else if (name === 'cliff') {
+                    // 비대칭 톱니 암석 절벽
+                    const p1 = Math.abs(((u * 5.5 + 0.1) % 1.0) * 2.0 - 1.0);
+                    const ridge1 = 1.0 - Math.pow(p1, 0.75);
+                    const saw = ((u * 9.0 + 0.35) % 1.0);
+                    const sharp = saw < 0.35 ? (saw / 0.35) : (1.0 - (saw - 0.35) / 0.65);
+                    const detail = 0.08 * Math.sin(u * 62.0) + 0.04 * Math.cos(u * 130.0);
+                    h = clamp(0.09 + 0.56 * ridge1 + 0.32 * sharp + detail, 0.06, 0.96);
+                    alb = 0.45 + 0.38 * h;
+                } else if (name === 'cobble') {
+                    // 9개의 둥근 자갈 돔
+                    const stones = 8.5;
+                    const s = u * stones + 0.12;
+                    const id = Math.floor(s);
+                    const f = (s - id) * 2.0 - 1.0; // [-1, 1]
+                    const dome = Math.max(0.0, 1.0 - f * f * 1.28);
+                    const roundH = Math.sqrt(dome);
+                    const vary = 0.82 + 0.13 * Math.cos(id * 2.6);
+                    h = clamp(0.07 + roundH * vary * 0.85, 0.07, 0.95);
+                    alb = 0.34 + 0.48 * roundH;
+                }
+
+                heightTex[i] = clamp(h, 0.05, 0.97);
+                albedoTex[i] = clamp(alb, 0.25, 0.95);
+            }
+        }
+
+        function smoothstep(e0, e1, x) {
+            const t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+            return t * t * (3.0 - 2.0 * t);
+        }
+
+        function clamp(v, lo, hi) {
+            return v < lo ? lo : (v > hi ? hi : v);
+        }
+
+        function lerp(a, b, t) {
+            return a + (b - a) * t;
+        }
+
+        function sampleTex(arr, u) {
+            const cu = clamp(u, 0.0, 1.0) * (TEX_RES - 1);
+            const i0 = Math.floor(cu);
+            const i1 = Math.min(TEX_RES - 1, i0 + 1);
+            return lerp(arr[i0], arr[i1], cu - i0);
+        }
+
+        function sampleHeight01(u) {
+            return sampleTex(heightTex, u);
+        }
+
+        function sampleAlbedo(u) {
+            return sampleTex(albedoTex, u);
+        }
+
+        function getActiveShellHeight() {
+            if (state.stage === 4 && state.lockShell) {
+                return state.lockedShellHeight;
+            }
+            return state.heightScale;
+        }
+
+        // 세그먼트 k와 로컬 u_local ∈ [0,1], 월드 높이 offsetPx 로부터 2D 월드 좌표 반환
+        function prismUVHToWorld(segIdx, uLocal, h01, shellH, useMiter) {
+            const seg = SEGMENTS[segIdx];
+            const d0 = useMiter ? MITER_DIRS[segIdx] : { x: seg.nx, y: seg.ny };
+            const d1 = useMiter ? MITER_DIRS[segIdx + 1] : { x: seg.nx, y: seg.ny };
+
+            const s0x = seg.a.x + d0.x * shellH * h01;
+            const s0y = seg.a.y + d0.y * shellH * h01;
+            const s1x = seg.b.x + d1.x * shellH * h01;
+            const s1y = seg.b.y + d1.y * shellH * h01;
+
+            return {
+                x: lerp(s0x, s1x, uLocal),
+                y: lerp(s0y, s1y, uLocal)
+            };
+        }
+
+        function globalUToWorldStone(uGlobal, useMiter = true) {
+            const cu = clamp(uGlobal, 0.0, 0.999999);
+            const scaled = cu * 3.0;
+            const k = Math.min(2, Math.floor(scaled));
+            const uLocal = scaled - k;
+            const hPx = sampleHeight01(cu) * state.heightScale;
+            return prismUVHToWorld(k, uLocal, 1.0, hPx, useMiter);
+        }
+
+        // uGlobal 지점의 월드 표면 법선 (하이트맵 기울기 반영)
+        function sampleWorldNormal(uGlobal) {
+            const cu = clamp(uGlobal, 0.0, 0.999999);
+            const k = Math.min(2, Math.floor(cu * 3.0));
+            const seg = SEGMENTS[k];
+            const eps = 1.5 / TEX_RES;
+            const hL = sampleHeight01(cu - eps) * state.heightScale;
+            const hR = sampleHeight01(cu + eps) * state.heightScale;
+            // 전체 벽 길이 = 3 * SEG_LEN = 450px
+            const dWorldU = (2.0 * eps) * (3.0 * SEG_LEN);
+            const slope = (hR - hL) / dWorldU;
+            // 표면 접선: T + slope * N -> 바깥쪽 법선: N - slope * T
+            const nx = seg.nx - slope * seg.tx;
+            const ny = seg.ny - slope * seg.ty;
+            const len = Math.hypot(nx, ny) || 1.0;
+            return { x: nx / len, y: ny / len };
+        }
+
+        // =====================================================================
+        // 4. 2D 기하 교차 및 단계별 레이마칭 엔진
+        // =====================================================================
+        function buildPrismQuads(shellH, useMiter) {
+            const quads = [];
+            for (let k = 0; k < 3; k++) {
+                const seg = SEGMENTS[k];
+                const d0 = useMiter ? MITER_DIRS[k] : { x: seg.nx, y: seg.ny };
+                const d1 = useMiter ? MITER_DIRS[k + 1] : { x: seg.nx, y: seg.ny };
+                const b0 = seg.a;
+                const b1 = seg.b;
+                const s1 = { x: b1.x + d1.x * shellH, y: b1.y + d1.y * shellH };
+                const s0 = { x: b0.x + d0.x * shellH, y: b0.y + d0.y * shellH };
+                quads.push({ k, seg, b0, b1, s1, s0, verts: [b0, b1, s1, s0] });
+            }
+            return quads;
+        }
+
+        // 레이 O + t*D (t >= 0) 와 선분 A->B 교차
+        function intersectRaySegment(ox, oy, dx, dy, ax, ay, bx, by) {
+            const sx = bx - ax;
+            const sy = by - ay;
+            const denom = dx * sy - dy * sx;
+            if (Math.abs(denom) < 1e-7) return null;
+            const qx = ax - ox;
+            const qy = ay - oy;
+            const t = (qx * sy - qy * sx) / denom;
+            const u = (qx * dy - qy * dx) / denom;
+            if (t >= 0 && u >= -1e-5 && u <= 1.00001) {
+                return { t, u: clamp(u, 0, 1), x: ox + dx * t, y: oy + dy * t };
+            }
+            return null;
+        }
+
+        // 볼록 사각형(시계/반시계 무관)과 레이의 진입/이탈 구간 [tIn, tOut] 계산
+        function intersectRayConvexPoly(ox, oy, dx, dy, verts) {
+            // 내부 방향 판별을 위해 중심점 계산
+            let cx = 0, cy = 0;
+            for (const v of verts) { cx += v.x; cy += v.y; }
+            cx /= verts.length; cy /= verts.length;
+
+            let tMin = 0.0;
+            let tMax = 1e9;
+
+            for (let i = 0; i < verts.length; i++) {
+                const a = verts[i];
+                const b = verts[(i + 1) % verts.length];
+                const ex = b.x - a.x;
+                const ey = b.y - a.y;
+                // 안쪽을 가리키는 법선 inN 설정
+                let inx = -ey;
+                let iny = ex;
+                if ((cx - a.x) * inx + (cy - a.y) * iny < 0) {
+                    inx = -inx; iny = -iny;
+                }
+                const num = (a.x - ox) * inx + (a.y - oy) * iny;
+                const den = dx * inx + dy * iny;
+
+                if (Math.abs(den) < 1e-8) {
+                    // 평행할 때 레이 원점이 바깥이면 미교차
+                    if (num > 1e-4) return null;
+                } else {
+                    const t = num / den;
+                    if (den > 0) {
+                        // 안쪽으로 진입
+                        if (t > tMin) tMin = t;
+                    } else {
+                        // 바깥쪽으로 이탈
+                        if (t < tMax) tMax = t;
+                    }
+                    if (tMin > tMax + 1e-5) return null;
+                }
+            }
+            if (tMax < 1e-4 || tMin > tMax + 1e-4) return null;
+            return { tIn: Math.max(0, tMin), tOut: Math.max(tMin, tMax) };
+        }
+
+        // 벽 내부 코어(B0..B3 뒤쪽 솔리드 영역)와의 교차 체크 (자체 그림자 코너 차폐용)
+        const CORE_POLY = [
+            BASE_VERTS[0],
+            BASE_VERTS[1],
+            BASE_VERTS[2],
+            BASE_VERTS[3],
+            { x: 755, y: BASE_VERTS[3].y },
+            { x: 755, y: BASE_VERTS[0].y }
+        ];
+
+        // 사다리꼴 Quad 내부 점 (px, py) -> { uGlobal, uLocal, h01 } 역변환
+        function pointInQuadToUVH(quad, px, py, shellH) {
+            const seg = quad.seg;
+            const h01 = ((px - quad.b0.x) * seg.nx + (py - quad.b0.y) * seg.ny) / Math.max(shellH, 1e-4);
+            const ch = clamp(h01, 0.0, 1.0);
+            const ax = lerp(quad.b0.x, quad.s0.x, ch);
+            const ay = lerp(quad.b0.y, quad.s0.y, ch);
+            const cx = lerp(quad.b1.x, quad.s1.x, ch);
+            const cy = lerp(quad.b1.y, quad.s1.y, ch);
+            const vx = cx - ax;
+            const vy = cy - ay;
+            const vLenSq = vx * vx + vy * vy;
+            const uLocal = vLenSq > 1e-6 ? ((px - ax) * vx + (py - ay) * vy) / vLenSq : 0.0;
+            return {
+                h01,
+                uLocal,
+                uGlobal: (quad.k + clamp(uLocal, 0.0, 1.0)) / 3.0
+            };
+        }
+
+        // 기본 폴리곤(B0..B3)과 가장 먼저 만나는 히트 반환
+        function traceBasePolygon(ox, oy, dx, dy) {
+            let best = null;
+            for (let k = 0; k < 3; k++) {
+                const seg = SEGMENTS[k];
+                // 전면(바깥쪽에서 안쪽 진입: dot(D, N) < 0) 우선
+                const hit = intersectRaySegment(ox, oy, dx, dy, seg.a.x, seg.a.y, seg.b.x, seg.b.y);
+                if (hit && (!best || hit.t < best.t)) {
+                    best = {
+                        t: hit.t,
+                        x: hit.x,
+                        y: hit.y,
+                        segIdx: k,
+                        uLocal: hit.u,
+                        uGlobal: (k + hit.u) / 3.0,
+                        ndotv: -(dx * seg.nx + dy * seg.ny)
+                    };
+                }
+            }
+            return best;
+        }
+
+        // 2차 자체 그림자 레이 트레이싱 (히트 지점에서 광원까지 하이트필드 차폐 검사)
+        function traceSelfShadow(hitX, hitY, lightX, lightY, shellH, useMiter, recordSamples = false) {
+            const vx = lightX - hitX;
+            const vy = lightY - hitY;
+            const distToLight = Math.hypot(vx, vy);
+            if (distToLight < 1e-3) return { factor: 1.0, blocked: false, samples: [], blockPt: null };
+            const dx = vx / distToLight;
+            const dy = vy / distToLight;
+
+            const samples = [];
+            // 솔리드 코어 뒤쪽 차폐 확인
+            const startX = hitX + dx * 1.5;
+            const startY = hitY + dy * 1.5;
+            const coreHit = intersectRayConvexPoly(startX, startY, dx, dy, CORE_POLY);
+            if (coreHit && coreHit.tIn < distToLight - 3.0 && coreHit.tIn > 0.5) {
+                const bx = startX + dx * coreHit.tIn;
+                const by = startY + dy * coreHit.tIn;
+                return { factor: 0.12, blocked: true, samples, blockPt: { x: bx, y: by }, sampleCount: 2 };
+            }
+
+            const quads = buildPrismQuads(shellH, useMiter);
+            const shadowSteps = 12;
+            const maxCheckDist = Math.min(distToLight, shellH * 3.8);
+            let maxOcc = 0.0;
+            let firstBlockPt = null;
+
+            for (let s = 1; s <= shadowSteps; s++) {
+                const frac = s / shadowSteps;
+                const t = 2.0 + frac * maxCheckDist;
+                const px = hitX + dx * t;
+                const py = hitY + dy * t;
+
+                // 어느 프리즘 쿼드 내부에 있는지 확인
+                let insideQuad = null;
+                let bestInfo = null;
+                for (const q of quads) {
+                    const info = pointInQuadToUVH(q, px, py, shellH);
+                    if (info.h01 >= -0.02 && info.h01 <= 1.02 && info.uLocal >= -0.01 && info.uLocal <= 1.01) {
+                        insideQuad = q;
+                        bestInfo = info;
+                        break;
+                    }
+                }
+                if (!insideQuad) continue;
+
+                const stoneH01 = (sampleHeight01(bestInfo.uGlobal) * state.heightScale) / Math.max(shellH, 1e-4);
+                const diff = stoneH01 - bestInfo.h01;
+                if (recordSamples) {
+                    samples.push({ x: px, y: py, occluded: diff > 0.012 });
+                }
+                if (diff > 0.012) {
+                    const occ = clamp((diff / Math.max(frac, 0.2)) * 1.85, 0.0, 0.88);
+                    if (occ > maxOcc) maxOcc = occ;
+                    if (!firstBlockPt) firstBlockPt = { x: px, y: py };
+                }
+            }
+
+            return {
+                factor: 1.0 - maxOcc,
+                blocked: maxOcc > 0.08,
+                samples,
+                blockPt: firstBlockPt,
+                sampleCount: shadowSteps
+            };
+        }
+
+        // 표면 조명 계산 (알베도 + 노멀 맵 램버트 + 주변광 + 자체 그림자)
+        function shadeStonePoint(uGlobal, hitX, hitY, shadowFactor) {
+            const alb = sampleAlbedo(uGlobal);
+            const n = sampleWorldNormal(uGlobal);
+            const lx = state.light.x - hitX;
+            const ly = state.light.y - hitY;
+            const lLen = Math.hypot(lx, ly) || 1.0;
+            const ndotl = Math.max(0.0, n.x * (lx / lLen) + n.y * (ly / lLen));
+
+            const ambient = 0.24;
+            const direct = 0.88 * ndotl * shadowFactor;
+            const lum = clamp(alb * (ambient + direct), 0.07, 1.0);
+
+            // 따뜻한 석재 톤 RGB 반환
+            const r = Math.round(clamp(lum * 238, 16, 248));
+            const g = Math.round(clamp(lum * 224, 18, 236));
+            const b = Math.round(clamp(lum * 204 + (1.0 - shadowFactor) * 14, 22, 224));
+            return { r, g, b, css: `rgb(${r},${g},${b})`, ndotl };
+        }
+
+        // =====================================================================
+        // 5. 핵심 단계별(Stage 1~4) 단일 레이 실행기
+        // =====================================================================
+        function traceWallRayForStage(ox, oy, dx, dy, stageNum, recordSteps = false, maxStepsOverride = null) {
+            const shellH = (stageNum === 4 && state.lockShell) ? state.lockedShellHeight : state.heightScale;
+            const useMiter = (stageNum === 4) ? state.miterJoin : true;
+            const useShell = (stageNum >= 3) ? (stageNum === 3 || stageNum === 4 ? state.shellEnabled : true) : false;
+            const useShadow = (stageNum >= 3) ? state.selfShadow : false;
+            const usePDO = (stageNum === 4) ? state.pdoEnabled : false;
+            const numSteps = state.raySteps;
+            const stepCap = (maxStepsOverride !== null) ? maxStepsOverride : numSteps;
+
+            // -----------------------------------------------------------------
+            // STAGE 1: 평면 로우폴리 + 노멀 맵 (레이마칭 없음)
+            // -----------------------------------------------------------------
+            if (stageNum === 1) {
+                const baseHit = traceBasePolygon(ox, oy, dx, dy);
+                if (!baseHit) {
+                    // 혹시 코너 바깥 실제 돌 영역을 스쳐 지나갔는지 표시용 체크
+                    const quads = buildPrismQuads(shellH, true);
+                    let missedStone = false;
+                    for (const q of quads) {
+                        if (intersectRayConvexPoly(ox, oy, dx, dy, q.verts)) { missedStone = true; break; }
+                    }
+                    return { hit: false, discarded: false, missedCornerStone: missedStone, samplesUsed: 0 };
+                }
+                const shade = shadeStonePoint(baseHit.uGlobal, baseHit.x, baseHit.y, 1.0);
+                return {
+                    hit: true,
+                    discarded: false,
+                    hitX: baseHit.x,
+                    hitY: baseHit.y,
+                    entryX: baseHit.x,
+                    entryY: baseHit.y,
+                    hitDist: baseHit.t,
+                    zBufferDist: baseHit.t,
+                    zPos: { x: baseHit.x, y: baseHit.y },
+                    uv0: baseHit.uGlobal,
+                    uvHit: baseHit.uGlobal,
+                    ndotv: Math.max(0, baseHit.ndotv),
+                    color: shade,
+                    shadow: { factor: 1.0, blocked: false, samples: [], blockPt: null },
+                    steps: [],
+                    samplesUsed: 1,
+                    clippedTop: false
+                };
+            }
+
+            // -----------------------------------------------------------------
+            // STAGE 2 (또는 Stage 3~4에서 프리즘 쉘 OFF): 기본 평면 폴리곤 기반 Steep POM
+            // -----------------------------------------------------------------
+            if (stageNum === 2 || !useShell) {
+                const baseHit = traceBasePolygon(ox, oy, dx, dy);
+                if (!baseHit) {
+                    // 기본 폴리곤을 빗나갔으므로 셰이더 자체가 실행되지 않음 (코너 돌출 실루엣 절단!)
+                    const quads = buildPrismQuads(shellH, true);
+                    let missedStone = false;
+                    for (const q of quads) {
+                        const qHit = intersectRayConvexPoly(ox, oy, dx, dy, q.verts);
+                        if (qHit) { missedStone = true; break; }
+                    }
+                    return { hit: false, discarded: false, missedCornerStone: missedStone, samplesUsed: 0 };
+                }
+
+                const seg = SEGMENTS[baseHit.segIdx];
+                const cosInc = Math.max(0.10, -(dx * seg.nx + dy * seg.ny));
+                // 평면 진입점(가상 기준 상단 h=1)에서 기본 폴리곤(h=0)까지 탄젠트 슬랩 레이마칭
+                const slabTravel = state.heightScale / cosInc;
+                const tStart = Math.max(0, baseHit.t - slabTravel);
+                const tEnd = baseHit.t;
+
+                const steps = [];
+                let hitFound = false;
+                let prev = null;
+                let finalU = baseHit.uGlobal;
+                let finalT = tEnd;
+
+                // 진입 기준 UV_0 계산
+                const entryX = ox + dx * tStart;
+                const entryY = oy + dy * tStart;
+                const entryULocal = clamp(((entryX - seg.a.x) * seg.tx + (entryY - seg.a.y) * seg.ty) / seg.len, 0, 1);
+                const uv0 = (baseHit.segIdx + entryULocal) / 3.0;
+
+                const maxI = Math.min(numSteps, stepCap);
+                for (let i = 0; i <= maxI; i++) {
+                    const frac = i / numSteps;
+                    const t = lerp(tStart, tEnd, frac);
+                    const px = ox + dx * t;
+                    const py = oy + dy * t;
+                    const rayH = 1.0 - frac;
+                    const uLoc = clamp(((px - seg.a.x) * seg.tx + (py - seg.a.y) * seg.ty) / seg.len, 0, 1);
+                    const uGlob = (baseHit.segIdx + uLoc) / 3.0;
+                    const mapH = sampleHeight01(uGlob);
+
+                    const under = rayH <= mapH;
+                    if (recordSteps) {
+                        steps.push({ x: px, y: py, t, rayH, mapH, uGlob, under });
+                    }
+
+                    if (under && !hitFound) {
+                        hitFound = true;
+                        if (state.linearInterp && prev) {
+                            const dPrev = prev.rayH - prev.mapH;
+                            const dCurr = mapH - rayH;
+                            const alpha = (dPrev + dCurr) > 1e-6 ? clamp(dPrev / (dPrev + dCurr), 0, 1) : 0;
+                            finalT = lerp(prev.t, t, alpha);
+                            finalU = lerp(prev.uGlob, uGlob, alpha);
+                        } else {
+                            finalT = t;
+                            finalU = uGlob;
+                        }
+                        break;
+                    }
+                    prev = { t, rayH, mapH, uGlob, x: px, y: py };
+                }
+
+                // stepCap 애니메이션 도중 아직 미충돌이면 현재 스텝까지만 표시
+                const hitX = ox + dx * finalT;
+                const hitY = oy + dy * finalT;
+                let shadowInfo = { factor: 1.0, blocked: false, samples: [], blockPt: null, sampleCount: 0 };
+                if (useShadow && hitFound) {
+                    shadowInfo = traceSelfShadow(hitX, hitY, state.light.x, state.light.y, shellH, useMiter, recordSteps);
+                }
+                const shade = shadeStonePoint(finalU, hitX, hitY, shadowInfo.factor);
+
+                // Stage 2의 핵심 한계: Z-버퍼는 여전히 평면 폴리곤(baseHit.t) 깊이를 그대로 기록함!
+                const zDist = usePDO ? finalT : baseHit.t;
+                return {
+                    hit: true,
+                    hitPending: !hitFound && stepCap < numSteps,
+                    discarded: false,
+                    hitX,
+                    hitY,
+                    entryX,
+                    entryY,
+                    baseHitX: baseHit.x,
+                    baseHitY: baseHit.y,
+                    hitDist: finalT,
+                    zBufferDist: zDist,
+                    zPos: { x: ox + dx * zDist, y: oy + dy * zDist },
+                    uv0,
+                    uvHit: finalU,
+                    ndotv: cosInc,
+                    color: shade,
+                    shadow: shadowInfo,
+                    steps,
+                    samplesUsed: steps.length || numSteps,
+                    clippedTop: false
+                };
+            }
+
+            // -----------------------------------------------------------------
+            // STAGE 3 & STAGE 4: 돌출 프리즘 쉘 (Prism Shell) + 범위 밖 discard + PDO
+            // -----------------------------------------------------------------
+            const quads = buildPrismQuads(shellH, useMiter);
+            const intervals = [];
+            for (const q of quads) {
+                const hit = intersectRayConvexPoly(ox, oy, dx, dy, q.verts);
+                if (hit && hit.tOut - hit.tIn > 1e-3) {
+                    intervals.push({ quad: q, tIn: hit.tIn, tOut: hit.tOut });
+                }
+            }
+
+            if (intervals.length === 0) {
+                // 코너 마이터 결합이 꺼진 경우(Glitch 2) 코너 V자 틈새로 레이가 빠져나갔는지 체크
+                let leakedSeam = false;
+                if (!useMiter) {
+                    const watertightQuads = buildPrismQuads(shellH, true);
+                    for (const wq of watertightQuads) {
+                        if (intersectRayConvexPoly(ox, oy, dx, dy, wq.verts)) { leakedSeam = true; break; }
+                    }
+                }
+                return { hit: false, discarded: false, leakedCornerSeam: leakedSeam, samplesUsed: 0 };
+            }
+
+            intervals.sort((a, b) => a.tIn - b.tIn);
+
+            // 인접 프리즘 쿼드 구간을 순서대로 순회할 샘플 경로 구성
+            // 첫 진입점 정보
+            const firstIv = intervals[0];
+            const entryX = ox + dx * firstIv.tIn;
+            const entryY = oy + dy * firstIv.tIn;
+            const entryInfo = pointInQuadToUVH(firstIv.quad, entryX, entryY, shellH);
+            const uv0 = entryInfo.uGlobal;
+            const ndotv = Math.max(0.0, -(dx * firstIv.quad.seg.nx + dy * firstIv.quad.seg.ny));
+
+            // 전체 프리즘 통과 길이 계산 (연속된 구간 합산)
+            let totalPrismLen = 0;
+            for (const iv of intervals) totalPrismLen += (iv.tOut - iv.tIn);
+
+            const steps = [];
+            let hitFound = false;
+            let clippedTop = false;
+            let prev = null;
+            let finalT = firstIv.tIn;
+            let finalU = uv0;
+
+            const maxI = Math.min(numSteps, stepCap);
+            for (let i = 0; i <= maxI; i++) {
+                const distAlong = (i / numSteps) * totalPrismLen;
+                // distAlong 이 속하는 interval 찾기
+                let acc = 0;
+                let chosenIv = intervals[intervals.length - 1];
+                let localDist = chosenIv.tOut - chosenIv.tIn;
+                for (const iv of intervals) {
+                    const len = iv.tOut - iv.tIn;
+                    if (distAlong <= acc + len + 1e-5) {
+                        chosenIv = iv;
+                        localDist = clamp(distAlong - acc, 0, len);
+                        break;
+                    }
+                    acc += len;
+                }
+
+                const t = chosenIv.tIn + localDist;
+                const px = ox + dx * t;
+                const py = oy + dy * t;
+                const info = pointInQuadToUVH(chosenIv.quad, px, py, shellH);
+                const rayH = clamp(info.h01, 0.0, 1.0);
+                const uGlob = info.uGlobal;
+                // shellH 기준으로 정규화된 실제 돌 높이 (heightScale > shellH 이면 1.0 초과 -> 상단 절단 발생!)
+                const mapH = (sampleHeight01(uGlob) * state.heightScale) / Math.max(shellH, 1e-4);
+
+                const under = rayH <= mapH + 1e-4;
+                if (recordSteps) {
+                    steps.push({ x: px, y: py, t, rayH, mapH, uGlob, under });
+                }
+
+                if (under && !hitFound) {
+                    hitFound = true;
+                    if (i === 0 && mapH > 1.01 && rayH > 0.96) {
+                        // 진입 즉시 외곽 프리즘 쉘 천장에 부딪혀 평평하게 잘린 경우 (Shell Clipping 글리치!)
+                        clippedTop = true;
+                        finalT = t;
+                        finalU = uGlob;
+                    } else if (state.linearInterp && prev) {
+                        const dPrev = prev.rayH - prev.mapH;
+                        const dCurr = mapH - rayH;
+                        const alpha = (dPrev + dCurr) > 1e-6 ? clamp(dPrev / (dPrev + dCurr), 0, 1) : 0;
+                        finalT = lerp(prev.t, t, alpha);
+                        finalU = lerp(prev.uGlob, uGlob, alpha);
+                    } else {
+                        finalT = t;
+                        finalU = uGlob;
+                    }
+                    break;
+                }
+                prev = { t, rayH, mapH, uGlob, x: px, y: py };
+            }
+
+            // 애니메이션 진행 중(미완료)
+            if (!hitFound && stepCap < numSteps) {
+                const lastPt = steps[steps.length - 1] || { x: entryX, y: entryY, t: firstIv.tIn, uGlob: uv0 };
+                const shade = shadeStonePoint(lastPt.uGlob, lastPt.x, lastPt.y, 1.0);
+                return {
+                    hit: true,
+                    hitPending: true,
+                    discarded: false,
+                    hitX: lastPt.x,
+                    hitY: lastPt.y,
+                    entryX,
+                    entryY,
+                    hitDist: lastPt.t,
+                    zBufferDist: firstIv.tIn,
+                    zPos: { x: entryX, y: entryY },
+                    uv0,
+                    uvHit: lastPt.uGlob,
+                    ndotv,
+                    color: shade,
+                    shadow: { factor: 1.0, blocked: false, samples: [], blockPt: null, sampleCount: 0 },
+                    steps,
+                    samplesUsed: steps.length,
+                    clippedTop: false
+                };
+            }
+
+            // 프리즘을 끝까지 통과했는데 돌에 닿지 않음 -> 픽셀 폐기 (discard)!
+            if (!hitFound) {
+                const lastIv = intervals[intervals.length - 1];
+                const exitX = ox + dx * lastIv.tOut;
+                const exitY = oy + dy * lastIv.tOut;
+                return {
+                    hit: false,
+                    discarded: true,
+                    entryX,
+                    entryY,
+                    exitX,
+                    exitY,
+                    uv0,
+                    ndotv,
+                    steps,
+                    samplesUsed: steps.length
+                };
+            }
+
+            const hitX = ox + dx * finalT;
+            const hitY = oy + dy * finalT;
+            let shadowInfo = { factor: 1.0, blocked: false, samples: [], blockPt: null, sampleCount: 0 };
+            if (useShadow) {
+                shadowInfo = traceSelfShadow(hitX, hitY, state.light.x, state.light.y, shellH, useMiter, recordSteps);
+            }
+            const shade = shadeStonePoint(finalU, hitX, hitY, shadowInfo.factor);
+
+            // PDO ON 이면 실제 히트 깊이(finalT >= firstIv.tIn), OFF 이면 래스터라이즈된 외곽 프리즘 쉘 깊이(firstIv.tIn)
+            const shellDist = firstIv.tIn;
+            const zDist = usePDO ? Math.max(shellDist, finalT) : shellDist;
+
+            return {
+                hit: true,
+                hitPending: false,
+                discarded: false,
+                hitX,
+                hitY,
+                entryX,
+                entryY,
+                shellDist,
+                hitDist: finalT,
+                zBufferDist: zDist,
+                zPos: { x: ox + dx * zDist, y: oy + dy * zDist },
+                uv0,
+                uvHit: finalU,
+                ndotv,
+                color: shade,
+                shadow: shadowInfo,
+                steps,
+                samplesUsed: (steps.length || numSteps) + (useShadow ? (shadowInfo.sampleCount || 12) : 0),
+                clippedTop
+            };
+        }
+
+        // 교차 테스트 박스(초록 프로브 오브젝트)와 레이 교차
+        function traceProbeBox(ox, oy, dx, dy) {
+            const b = state.probeBox;
+            const halfW = b.w * 0.5;
+            const halfH = b.h * 0.5;
+            const verts = [
+                { x: b.x - halfW, y: b.y - halfH },
+                { x: b.x + halfW, y: b.y - halfH },
+                { x: b.x + halfW, y: b.y + halfH },
+                { x: b.x - halfW, y: b.y + halfH }
+            ];
+            const hit = intersectRayConvexPoly(ox, oy, dx, dy, verts);
+            if (!hit) return null;
+            const hx = ox + dx * hit.tIn;
+            const hy = oy + dy * hit.tIn;
+            // 간단한 박스 명암
+            const band = ((Math.floor((hy - (b.y - halfH)) / 12)) % 2 === 0) ? 1.0 : 0.86;
+            return {
+                t: hit.tIn,
+                x: hx,
+                y: hy,
+                css: band > 0.9 ? 'rgb(52, 211, 153)' : 'rgb(16, 185, 129)'
+            };
+        }
+
+        // 카메라 시야각(FOV) 96픽셀 1D 프레임버퍼 + Z-버퍼 렌더링
+        function renderCamera1DStrip(stageNum, includeBox = false) {
+            const NUM_PX = 96;
+            const cam = state.camera;
+            // 카메라는 벽 중심 (475, 280) 방향을 기본 조준
+            const aimAngle = Math.atan2(280 - cam.y, 475 - cam.x);
+            const halfFov = (cam.fovDeg * 0.5) * Math.PI / 180;
+
+            const pixels = [];
+            for (let i = 0; i < NUM_PX; i++) {
+                const u = (i + 0.5) / NUM_PX; // [0, 1]
+                const ang = aimAngle + lerp(-halfFov, halfFov, u);
+                const dx = Math.cos(ang);
+                const dy = Math.sin(ang);
+
+                const wallRes = traceWallRayForStage(cam.x, cam.y, dx, dy, stageNum, false, null);
+                const boxRes = includeBox ? traceProbeBox(cam.x, cam.y, dx, dy) : null;
+
+                let color = '#09101f'; // 배경 하늘
+                let depth = Infinity;
+                let kind = 'sky';
+
+                if (wallRes.hit) {
+                    color = wallRes.color.css;
+                    depth = wallRes.zBufferDist;
+                    kind = wallRes.clippedTop ? 'clipped' : 'wall';
+                }
+                // 하드웨어 Z-테스트: boxRes.t < wall.zBufferDist 일 때만 초록 박스가 앞에 보임!
+                if (boxRes && boxRes.t < depth) {
+                    color = boxRes.css;
+                    depth = boxRes.t;
+                    kind = 'box';
+                }
+
+                pixels.push({ color, depth, kind, discarded: wallRes.discarded });
+            }
+            return { pixels, aimAngle, halfFov };
+        }
+
+        // =====================================================================
+        // 6. 캔버스 렌더링 (메인 2D 단면 + 1D 카메라 프리뷰 + Stage 5 비교 스트립)
+        // =====================================================================
+        const mainCanvas = document.getElementById('main-canvas');
+        const mainCtx = mainCanvas.getContext('2d');
+        const prevCanvas = document.getElementById('preview-canvas');
+        const prevCtx = prevCanvas.getContext('2d');
+        const compCanvas = document.getElementById('compare-canvas');
+        const compCtx = compCanvas.getContext('2d');
+
+        function syncCanvasResolution(canvas) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const targetW = Math.max(1, Math.round(canvas.clientWidth * dpr));
+            const targetH = Math.max(1, Math.round(canvas.clientHeight * dpr));
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+        }
+
+        function drawScene() {
+            syncCanvasResolution(mainCanvas);
+            const ctx = mainCtx;
+            const W = mainCanvas.width;
+            const H = mainCanvas.height;
+            const sx = W / VW;
+            const sy = H / VH;
+
+            ctx.save();
+            ctx.clearRect(0, 0, W, H);
+            ctx.scale(sx, sy);
+
+            // 배경 그리드
+            ctx.fillStyle = '#030816';
+            ctx.fillRect(0, 0, VW, VH);
+            ctx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
+            ctx.lineWidth = 1;
+            for (let gx = 0; gx <= VW; gx += 40) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, VH); ctx.stroke();
+            }
+            for (let gy = 0; gy <= VH; gy += 40) {
+                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(VW, gy); ctx.stroke();
+            }
+
+            const st = state.stage;
+            const shellH = getActiveShellHeight();
+            const useMiter = (st === 4) ? state.miterJoin : true;
+            const useShell = (st >= 3) ? state.shellEnabled : false;
+
+            // 1. 벽 내부 솔리드 코어 영역 (B0..B3 오른쪽)
+            ctx.beginPath();
+            ctx.moveTo(BASE_VERTS[0].x, BASE_VERTS[0].y);
+            for (let i = 1; i < 4; i++) ctx.lineTo(BASE_VERTS[i].x, BASE_VERTS[i].y);
+            ctx.lineTo(VW, BASE_VERTS[3].y);
+            ctx.lineTo(VW, BASE_VERTS[0].y);
+            ctx.closePath();
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+
+            // 2. 실제 하이트필드 돌 형태 그리기
+            // Stage 1 에서는 유령 점선 윤곽으로 표시 (실제 폴리곤은 평면임을 강조), Stage 2+ 에서는 채워진 돌 단면 표시
+            drawHeightfieldProfile(ctx, st, shellH, useMiter, useShell);
+
+            // 3. Stage 2~4: 레이마칭 분할 층(Layer) 보조선 표시
+            if (st >= 2 && st <= 4) {
+                drawRaymarchLayers(ctx, shellH, useMiter, useShell);
+            }
+
+            // 4. 프리즘 쉘 외곽선 (Stage 3~4 에서 shell ON 일 때 보라색 점선 박스)
+            if (st >= 3 && useShell) {
+                const quads = buildPrismQuads(shellH, useMiter);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(167, 139, 250, 0.85)';
+                ctx.lineWidth = 1.8;
+                ctx.setLineDash([6, 4]);
+                for (const q of quads) {
+                    ctx.beginPath();
+                    ctx.moveTo(q.b0.x, q.b0.y);
+                    ctx.lineTo(q.s0.x, q.s0.y);
+                    ctx.lineTo(q.s1.x, q.s1.y);
+                    ctx.lineTo(q.b1.x, q.b1.y);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // 마이터 결합 해제 시(Glitch 2) 코너 V자 균열 강조
+                if (st === 4 && !useMiter) {
+                    for (let c = 0; c < 2; c++) {
+                        const qA = quads[c];
+                        const qB = quads[c + 1];
+                        const pivot = BASE_VERTS[c + 1];
+                        ctx.save();
+                        ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
+                        ctx.strokeStyle = '#fb7185';
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(pivot.x, pivot.y);
+                        ctx.lineTo(qA.s1.x, qA.s1.y);
+                        ctx.lineTo(qB.s0.x, qB.s0.y);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+            }
+
+            // 5. 기본 로우폴리 메시 선분 (4 정점, 3 세그먼트)
+            drawBaseMeshAndNormals(ctx, st);
+
+            // 6. 카메라 시야각(FOV) 부채꼴 & Stage 3~4 에서 코너 실루엣 discard 샘플 레이 표시
+            const renderStage = (st === 5) ? 4 : st;
+            drawCameraFrustumAndSampleRays(ctx, renderStage, shellH, useMiter, useShell);
+
+            // 7. Stage 4 & 5: 하드웨어 Z-버퍼 깊이 윤곽선 & 교차 테스트 박스(초록 오브젝트)
+            if (st === 4 || st === 5) {
+                drawZBufferContourAndProbeBox(ctx, renderStage);
+            }
+
+            // 8. 선택된 검사 시선(노란 실선) 및 마칭 스텝 / 보간 / 그림자 레이 상세 시각화
+            const inspectRes = drawInspectRayDetail(ctx, renderStage);
+
+            // 9. 드래그 가능한 핸들 (광원, 카메라, 검사 시선 타겟)
+            drawHandles(ctx, st);
+
+            ctx.restore();
+
+            // 하단 1D 프리뷰 또는 Stage 5 4단 비교 스트립 렌더링 & 우측 수치 갱신
+            if (st === 5) {
+                drawStage5ComparisonStrips();
+            } else {
+                drawSinglePreviewStrip(renderStage);
+            }
+            updateInspectorUI(inspectRes, renderStage);
+        }
+
+        function drawHeightfieldProfile(ctx, st, shellH, useMiter, useShell) {
+            const SAMPLES = 180;
+            if (st === 1) {
+                // Stage 1: 돌 모양은 아직 폴리곤이 아니므로 반투명 점선 목표 윤곽으로만 표시
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(BASE_VERTS[0].x, BASE_VERTS[0].y);
+                for (let i = 0; i <= SAMPLES; i++) {
+                    const u = i / SAMPLES;
+                    const pt = globalUToWorldStone(u, true);
+                    ctx.lineTo(pt.x, pt.y);
+                }
+                ctx.lineTo(BASE_VERTS[3].x, BASE_VERTS[3].y);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.07)';
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
+                ctx.lineWidth = 1.3;
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+                ctx.restore();
+                return;
+            }
+
+            // Stage 2~5: 실제 돌 단면 채우기 (세그먼트별로 그려서 마이터 OFF 시 균열도 정확히 표현)
+            const quads = buildPrismQuads(shellH, useMiter);
+            for (let k = 0; k < 3; k++) {
+                ctx.save();
+                // Stage 4 에서 shell 잠금 시 돌이 프리즘 쉘 밖으로 못 나가고 천장에서 평평하게 잘림을 클리핑으로 직관 표시
+                const capToShell = (st >= 3 && useShell);
+                ctx.beginPath();
+                ctx.moveTo(SEGMENTS[k].a.x, SEGMENTS[k].a.y);
+                const sub = 64;
+                for (let j = 0; j <= sub; j++) {
+                    const uLoc = j / sub;
+                    const uGlob = (k + uLoc) / 3.0;
+                    let hPx = sampleHeight01(uGlob) * state.heightScale;
+                    if (capToShell && hPx > shellH) hPx = shellH;
+                    const pt = prismUVHToWorld(k, uLoc, 1.0, hPx, useMiter);
+                    ctx.lineTo(pt.x, pt.y);
+                }
+                ctx.lineTo(SEGMENTS[k].b.x, SEGMENTS[k].b.y);
+                ctx.closePath();
+
+                const grad = ctx.createLinearGradient(
+                    SEGMENTS[k].a.x - SEGMENTS[k].nx * 10, SEGMENTS[k].a.y - SEGMENTS[k].ny * 10,
+                    SEGMENTS[k].a.x + SEGMENTS[k].nx * shellH, SEGMENTS[k].a.y + SEGMENTS[k].ny * shellH
+                );
+                grad.addColorStop(0, '#1e293b');
+                grad.addColorStop(1, '#475569');
+                ctx.fillStyle = grad;
+                ctx.fill();
+
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+
+                // 프리즘 쉘 상단에 의해 잘린 봉우리(Shell Clipping) 빨간 실선 강조
+                if (capToShell && state.heightScale > shellH + 0.5) {
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 3.0;
+                    ctx.beginPath();
+                    let inClip = false;
+                    for (let j = 0; j <= sub; j++) {
+                        const uLoc = j / sub;
+                        const uGlob = (k + uLoc) / 3.0;
+                        const rawPx = sampleHeight01(uGlob) * state.heightScale;
+                        const pt = prismUVHToWorld(k, uLoc, 1.0, Math.min(rawPx, shellH), useMiter);
+                        if (rawPx > shellH + 0.5) {
+                            if (!inClip) { ctx.moveTo(pt.x, pt.y); inClip = true; }
+                            else ctx.lineTo(pt.x, pt.y);
+                        } else {
+                            inClip = false;
+                        }
+                    }
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // Stage 2 전용: 기본 폴리곤 코너 바깥으로 돌출된 돌은 실제 화면에서 잘려 나감(셰이더 미실행)을 표시
+            if (st === 2) {
+                for (let c = 1; c <= 2; c++) {
+                    const corner = BASE_VERTS[c];
+                    const m = MITER_DIRS[c];
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+                    ctx.lineWidth = 1.4;
+                    ctx.setLineDash([3, 3]);
+                    ctx.beginPath();
+                    ctx.arc(corner.x + m.x * shellH * 0.55, corner.y + m.y * shellH * 0.55, 22, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        }
+
+        function drawRaymarchLayers(ctx, shellH, useMiter, useShell) {
+            const displayLayers = Math.min(state.raySteps, 18);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.13)';
+            ctx.lineWidth = 1;
+            for (let l = 1; l <= displayLayers; l++) {
+                const h01 = l / displayLayers;
+                for (let k = 0; k < 3; k++) {
+                    const p0 = prismUVHToWorld(k, 0, h01, shellH, useMiter && useShell);
+                    const p1 = prismUVHToWorld(k, 1, h01, shellH, useMiter && useShell);
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawBaseMeshAndNormals(ctx, st) {
+            // Stage 1: 평면 위에 노멀 맵 색상 스트립과 기울어진 법선 화살표(보라색) 표시
+            if (st === 1) {
+                const STRIPS = 54;
+                for (let i = 0; i < STRIPS; i++) {
+                    const u0 = i / STRIPS;
+                    const u1 = (i + 1) / STRIPS;
+                    const um = (u0 + u1) * 0.5;
+                    const k = Math.min(2, Math.floor(um * 3.0));
+                    const p0 = prismUVHToWorld(k, (u0 * 3.0) - k, 0, 0, true);
+                    const p1 = prismUVHToWorld(k, clamp((u1 * 3.0) - k, 0, 1), 0, 0, true);
+                    const shade = shadeStonePoint(um, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5, 1.0);
+                    ctx.strokeStyle = shade.css;
+                    ctx.lineWidth = 6.5;
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.stroke();
+                }
+
+                // 기울어진 노멀 맵 벡터 화살표 표시
+                ctx.save();
+                ctx.strokeStyle = '#c084fc';
+                ctx.fillStyle = '#c084fc';
+                ctx.lineWidth = 1.4;
+                for (let i = 1; i < 18; i++) {
+                    const u = i / 18;
+                    const k = Math.min(2, Math.floor(u * 3.0));
+                    const pt = prismUVHToWorld(k, u * 3.0 - k, 0, 0, true);
+                    const n = sampleWorldNormal(u);
+                    const ex = pt.x + n.x * 19;
+                    const ey = pt.y + n.y * 19;
+                    ctx.beginPath();
+                    ctx.moveTo(pt.x, pt.y);
+                    ctx.lineTo(ex, ey);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, 2.0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            } else {
+                // Stage 2~5: 기본 로우폴리 메시 선분 (4 정점)
+                ctx.save();
+                ctx.strokeStyle = st === 2 ? '#38bdf8' : '#64748b';
+                ctx.lineWidth = st === 2 ? 2.6 : 2.0;
+                ctx.beginPath();
+                ctx.moveTo(BASE_VERTS[0].x, BASE_VERTS[0].y);
+                for (let i = 1; i < 4; i++) ctx.lineTo(BASE_VERTS[i].x, BASE_VERTS[i].y);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 4개 로우폴리 정점 점 표시
+            for (let i = 0; i < 4; i++) {
+                const v = BASE_VERTS[i];
+                ctx.fillStyle = '#f8fafc';
+                ctx.strokeStyle = '#0284c7';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(v.x, v.y, 4.0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+        }
+
+        function drawCameraFrustumAndSampleRays(ctx, renderStage, shellH, useMiter, useShell) {
+            const cam = state.camera;
+            const aimAngle = Math.atan2(280 - cam.y, 475 - cam.x);
+            const halfFov = (cam.fovDeg * 0.5) * Math.PI / 180;
+
+            // FOV 경계 점선
+            ctx.save();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([5, 5]);
+            for (const s of [-1, 1]) {
+                const ang = aimAngle + s * halfFov;
+                ctx.beginPath();
+                ctx.moveTo(cam.x, cam.y);
+                ctx.lineTo(cam.x + Math.cos(ang) * 680, cam.y + Math.sin(ang) * 680);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // Stage 3~4 에서 프리즘 쉘을 관통해 discard 되는 외곽 스침 레이들을 은은하게 표시
+            if (renderStage >= 3 && useShell) {
+                const SAMPLE_RAYS = 42;
+                for (let i = 0; i < SAMPLE_RAYS; i++) {
+                    const u = (i + 0.5) / SAMPLE_RAYS;
+                    const ang = aimAngle + lerp(-halfFov, halfFov, u);
+                    const dx = Math.cos(ang);
+                    const dy = Math.sin(ang);
+                    const res = traceWallRayForStage(cam.x, cam.y, dx, dy, renderStage, false, null);
+                    if (res.discarded) {
+                        ctx.save();
+                        ctx.strokeStyle = 'rgba(251, 113, 133, 0.24)';
+                        ctx.lineWidth = 1.1;
+                        ctx.setLineDash([3, 3]);
+                        ctx.beginPath();
+                        ctx.moveTo(res.entryX, res.entryY);
+                        ctx.lineTo(res.exitX + dx * 38, res.exitY + dy * 38);
+                        ctx.stroke();
+
+                        // 프리즘 이탈 지점 작은 X 마크 (discard)
+                        drawCrossMark(ctx, res.exitX, res.exitY, 3.6, '#fb7185', 1.5);
+                        ctx.restore();
+                    }
+                }
+            }
+        }
+
+        function drawZBufferContourAndProbeBox(ctx, renderStage) {
+            const cam = state.camera;
+            const aimAngle = Math.atan2(280 - cam.y, 475 - cam.x);
+            const halfFov = (cam.fovDeg * 0.5) * Math.PI / 180;
+
+            // 1. 초록색 교차 오브젝트 (드래그 가능 캐릭터/박스 프로브)
+            const b = state.probeBox;
+            const bx = b.x - b.w * 0.5;
+            const by = b.y - b.h * 0.5;
+
+            ctx.save();
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2.0;
+            ctx.fillRect(bx, by, b.w, b.h);
+            ctx.strokeRect(bx, by, b.w, b.h);
+
+            // PDO OFF 일 때 프리즘 쉘의 빈 공기에 의해 초록 박스가 잘못 가려지는 오차 구간 표시
+            if (!state.pdoEnabled && state.shellEnabled) {
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+                const SAMPLES = 72;
+                for (let i = 0; i < SAMPLES; i++) {
+                    const ang = aimAngle + lerp(-halfFov, halfFov, (i + 0.5) / SAMPLES);
+                    const dx = Math.cos(ang), dy = Math.sin(ang);
+                    const wRes = traceWallRayForStage(cam.x, cam.y, dx, dy, renderStage, false, null);
+                    const bRes = traceProbeBox(cam.x, cam.y, dx, dy);
+                    // 실제 돌(hitDist)보다 박스가 앞에 있는데(bRes.t < wRes.hitDist), 평면 쉘 Z(zBufferDist)가 박스를 가린 경우!
+                    if (wRes.hit && bRes && bRes.t < wRes.hitDist && wRes.zBufferDist < bRes.t) {
+                        ctx.beginPath();
+                        ctx.arc(bRes.x, bRes.y, 3.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            ctx.fillStyle = '#a7f3d0';
+            ctx.font = '600 11px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('교차 박스', b.x, by - 6);
+            ctx.restore();
+
+            // 2. 벽면 하드웨어 Z-버퍼 깊이 윤곽선 (청록색 굵은 선)
+            ctx.save();
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 2.6;
+            ctx.shadowColor = 'rgba(34, 211, 238, 0.55)';
+            ctx.shadowBlur = 6;
+            const Z_SAMPLES = 110;
+            ctx.beginPath();
+            let penDown = false;
+            let prevZDist = 0;
+            for (let i = 0; i <= Z_SAMPLES; i++) {
+                const ang = aimAngle + lerp(-halfFov, halfFov, i / Z_SAMPLES);
+                const dx = Math.cos(ang), dy = Math.sin(ang);
+                const res = traceWallRayForStage(cam.x, cam.y, dx, dy, renderStage, false, null);
+                if (res.hit && res.zPos) {
+                    if (!penDown || Math.abs(res.zBufferDist - prevZDist) > 36) {
+                        ctx.moveTo(res.zPos.x, res.zPos.y);
+                        penDown = true;
+                    } else {
+                        ctx.lineTo(res.zPos.x, res.zPos.y);
+                    }
+                    prevZDist = res.zBufferDist;
+                } else {
+                    penDown = false;
+                }
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawInspectRayDetail(ctx, renderStage) {
+            const cam = state.camera;
+            const tx = state.inspectTarget.x - cam.x;
+            const ty = state.inspectTarget.y - cam.y;
+            const len = Math.hypot(tx, ty) || 1.0;
+            const dx = tx / len;
+            const dy = ty / len;
+
+            const stepLimit = (renderStage === 2 || renderStage === 3) ? state.stepLimit : null;
+            const res = traceWallRayForStage(cam.x, cam.y, dx, dy, renderStage, true, stepLimit);
+
+            ctx.save();
+
+            // 1) 미충돌 또는 discard 인 경우
+            if (!res.hit) {
+                ctx.strokeStyle = res.discarded ? '#fb7185' : '#facc15';
+                ctx.lineWidth = 2.2;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(cam.x, cam.y);
+                ctx.lineTo(cam.x + dx * 690, cam.y + dy * 690);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 마칭 스텝 점들 표시
+                if (res.steps && res.steps.length > 0) {
+                    for (const s of res.steps) {
+                        ctx.fillStyle = '#0f172a';
+                        ctx.strokeStyle = '#38bdf8';
+                        ctx.lineWidth = 1.6;
+                        ctx.beginPath();
+                        ctx.arc(s.x, s.y, 3.3, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                }
+
+                if (res.discarded) {
+                    drawCrossMark(ctx, res.exitX, res.exitY, 6.5, '#f43f5e', 2.6);
+                    drawCanvasTag(ctx, res.exitX + 10, res.exitY - 10, '범위 이탈 → discard (하늘 노출)', '#f43f5e');
+                } else if (res.missedCornerStone) {
+                    drawCanvasTag(ctx, state.inspectTarget.x - 10, state.inspectTarget.y - 16, '기본 폴리곤 밖 → 렌더링 불가 (실루엣 절단)', '#fb7185');
+                } else if (res.leakedCornerSeam) {
+                    drawCanvasTag(ctx, state.inspectTarget.x, state.inspectTarget.y - 16, '코너 법선 분리 균열! (레이 관통)', '#f43f5e');
+                }
+                ctx.restore();
+                return res;
+            }
+
+            // 2) 히트한 경우: 카메라 -> 히트 지점 노란 실선
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 2.3;
+            ctx.beginPath();
+            ctx.moveTo(cam.x, cam.y);
+            ctx.lineTo(res.hitX, res.hitY);
+            ctx.stroke();
+
+            // Stage 2 에서 기본 폴리곤까지 이어지는 원래 시선 점선 (시차 이동량 비교용!)
+            if (renderStage === 2 && res.baseHitX !== undefined) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(res.hitX, res.hitY);
+                ctx.lineTo(res.baseHitX, res.baseHitY);
+                ctx.stroke();
+                // 평면 Z 기록 위치 표시
+                drawCrossMark(ctx, res.baseHitX, res.baseHitY, 4.5, '#22d3ee', 2.0);
+                ctx.restore();
+            }
+
+            // 진입점 (UV_0) 하늘색 원 표시
+            ctx.fillStyle = '#0284c7';
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(res.entryX, res.entryY, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 마칭 스텝 점들 표시 (Stage 2~4)
+            if (renderStage >= 2 && res.steps && res.steps.length > 0) {
+                for (let i = 0; i < res.steps.length; i++) {
+                    const s = res.steps[i];
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.under ? 4.2 : 3.2, 0, Math.PI * 2);
+                    if (s.under) {
+                        // 돌 표면 아래로 파고든 첫 스텝 (빨간색 점)
+                        ctx.fillStyle = '#ef4444';
+                        ctx.strokeStyle = '#fecaca';
+                    } else {
+                        // 아직 공기 층인 스텝 (하늘색 빈 원)
+                        ctx.fillStyle = '#0f172a';
+                        ctx.strokeStyle = '#38bdf8';
+                    }
+                    ctx.lineWidth = 1.6;
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            }
+
+            // 2차 자체 그림자 레이 (Stage 3~4)
+            if (renderStage >= 3 && state.selfShadow && !res.hitPending) {
+                ctx.save();
+                ctx.strokeStyle = res.shadow.blocked ? '#f97316' : 'rgba(251, 191, 36, 0.65)';
+                ctx.lineWidth = 1.7;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(res.hitX, res.hitY);
+                const endPt = res.shadow.blockPt || state.light;
+                ctx.lineTo(endPt.x, endPt.y);
+                ctx.stroke();
+
+                if (res.shadow.blockPt) {
+                    ctx.setLineDash([]);
+                    ctx.fillStyle = '#f97316';
+                    ctx.strokeStyle = '#ffedd5';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.arc(res.shadow.blockPt.x, res.shadow.blockPt.y, 4.6, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // 최종 보간된 히트 지점 (초록/에메랄드 빛나는 점)
+            ctx.fillStyle = res.clippedTop ? '#f43f5e' : '#10b981';
+            ctx.strokeStyle = '#ecfdf5';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.arc(res.hitX, res.hitY, 5.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            if (res.clippedTop) {
+                drawCanvasTag(ctx, res.hitX - 14, res.hitY - 14, '쉘 천장 절단 (Flat Clip)', '#f43f5e');
+            }
+
+            ctx.restore();
+            return res;
+        }
+
+        function drawHandles(ctx, st) {
+            // 1. 광원 핸들 (태양 아이콘)
+            const lg = state.light;
+            ctx.save();
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
+            ctx.beginPath(); ctx.arc(lg.x, lg.y, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fbbf24';
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(lg.x, lg.y, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fde68a';
+            ctx.font = '600 11px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('광원', lg.x, lg.y - 14);
+            ctx.restore();
+
+            // 2. 카메라 핸들
+            const cam = state.camera;
+            ctx.save();
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+            ctx.beginPath(); ctx.arc(cam.x, cam.y, 19, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#0284c7';
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.arc(cam.x, cam.y, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#bae6fd';
+            ctx.font = '600 11px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('카메라', cam.x, cam.y - 15);
+            ctx.restore();
+
+            // 3. 검사 시선 조준 핸들 (작은 노란 과녁)
+            if (st !== 5) {
+                const tg = state.inspectTarget;
+                ctx.save();
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath(); ctx.arc(tg.x, tg.y, 8.5, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(tg.x - 12, tg.y); ctx.lineTo(tg.x - 5, tg.y);
+                ctx.moveTo(tg.x + 5, tg.y);  ctx.lineTo(tg.x + 12, tg.y);
+                ctx.moveTo(tg.x, tg.y - 12); ctx.lineTo(tg.x, tg.y - 5);
+                ctx.moveTo(tg.x, tg.y + 5);  ctx.lineTo(tg.x, tg.y + 12);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawCrossMark(ctx, x, y, r, color, lw) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            ctx.beginPath();
+            ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r);
+            ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawCanvasTag(ctx, x, y, text, borderColor) {
+            ctx.save();
+            ctx.font = '600 11px "Noto Sans KR", sans-serif';
+            const w = ctx.measureText(text).width + 14;
+            const bx = clamp(x - w * 0.5, 8, VW - w - 8);
+            const by = clamp(y - 12, 8, VH - 28);
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+            ctx.strokeStyle = borderColor;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(bx, by, w, 22, 5);
+            else ctx.rect(bx, by, w, 22);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, bx + 7, by + 11);
+            ctx.restore();
+        }
+
+        // 하단 1D 카메라 화면 & Z-버퍼 프리뷰 바 그리기
+        function drawSinglePreviewStrip(renderStage) {
+            syncCanvasResolution(prevCanvas);
+            const ctx = prevCtx;
+            const W = prevCanvas.width;
+            const H = prevCanvas.height;
+            ctx.clearRect(0, 0, W, H);
+
+            const includeBox = (renderStage === 4);
+            const strip = renderCamera1DStrip(renderStage, includeBox);
+            const N = strip.pixels.length;
+            const labelW = Math.round(W * 0.14);
+            const barW = W - labelW - 8;
+            const pxW = barW / N;
+
+            const rowH = Math.floor((H - 14) / 2);
+            const y1 = 4;
+            const y2 = y1 + rowH + 6;
+
+            ctx.font = `600 ${Math.max(10, Math.round(H * 0.14))}px "Noto Sans KR", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillText('화면 색상', 8, y1 + rowH * 0.5);
+            ctx.fillStyle = '#67e8f9';
+            ctx.fillText('Z-버퍼 깊이', 8, y2 + rowH * 0.5);
+
+            // 깊이 정규화 범위 계산
+            let minD = 120, maxD = 560;
+            for (const p of strip.pixels) {
+                if (Number.isFinite(p.depth)) {
+                    if (p.depth < minD) minD = p.depth;
+                    if (p.depth > maxD) maxD = p.depth;
+                }
+            }
+            const spanD = Math.max(80, maxD - minD);
+
+            for (let i = 0; i < N; i++) {
+                const p = strip.pixels[i];
+                const x = labelW + i * pxW;
+
+                // 1행: RGB 화면 색상
+                ctx.fillStyle = p.color;
+                ctx.fillRect(x, y1, Math.ceil(pxW), rowH);
+                if (p.kind === 'clipped') {
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.fillRect(x, y1, Math.ceil(pxW), 3);
+                }
+
+                // 2행: Z-버퍼 깊이 (가까울수록 밝은 청록색, 멀수록 진한 남색)
+                if (!Number.isFinite(p.depth)) {
+                    ctx.fillStyle = '#050b18';
+                } else {
+                    const norm = 1.0 - clamp((p.depth - minD) / spanD, 0, 1);
+                    const g = Math.round(45 + norm * 195);
+                    const b = Math.round(80 + norm * 175);
+                    const r = Math.round(12 + norm * 85);
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
+                }
+                ctx.fillRect(x, y2, Math.ceil(pxW), rowH);
+            }
+
+            // 현재 노란 검사 시선이 가리키는 카메라 픽셀 위치 마커 (▲)
+            const cam = state.camera;
+            const inspectAng = Math.atan2(state.inspectTarget.y - cam.y, state.inspectTarget.x - cam.x);
+            let diff = inspectAng - strip.aimAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const uInspect = (diff / strip.halfFov) * 0.5 + 0.5;
+            if (uInspect >= 0 && uInspect <= 1) {
+                const mx = labelW + uInspect * barW;
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(mx - 1.5, y1, 3, H - 8);
+            }
+        }
+
+        // Stage 5 전용: 1~4단계 실시간 RGB + Z-버퍼 동시 비교 렌더링
+        function drawStage5ComparisonStrips() {
+            syncCanvasResolution(compCanvas);
+            const ctx = compCtx;
+            const W = compCanvas.width;
+            const H = compCanvas.height;
+            ctx.clearRect(0, 0, W, H);
+
+            const rows = [
+                { stage: 1, box: true, label: '1. Normal Map', color: '#94a3b8' },
+                { stage: 2, box: true, label: '2. Steep POM', color: '#38bdf8' },
+                { stage: 3, box: true, label: '3. Silhouette POM', color: '#c4b5fd' },
+                { stage: 4, box: true, label: '4. Sil-POM + PDO', color: '#22d3ee' }
+            ];
+
+            // Stage 3 비교는 PDO OFF 상태로 고정, Stage 4 비교는 PDO ON 상태로 고정하여 대조!
+            const savedPDO = state.pdoEnabled;
+            const savedShell = state.shellEnabled;
+            state.shellEnabled = true;
+
+            const labelW = Math.round(W * 0.19);
+            const eachBarW = Math.floor((W - labelW - 18) / 2);
+            const xRGB = labelW;
+            const xZ = labelW + eachBarW + 10;
+
+            const headerH = Math.round(H * 0.13);
+            const rowGap = 5;
+            const rowH = Math.floor((H - headerH - rowGap * 4 - 4) / 4);
+
+            ctx.font = `600 ${Math.max(10, Math.round(H * 0.052))}px "Noto Sans KR", sans-serif`;
+            ctx.fillStyle = '#94a3b8';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('기법 단계', 8, headerH * 0.5);
+            ctx.fillText('카메라 렌더링 화면 (초록 = 교차 박스)', xRGB, headerH * 0.5);
+            ctx.fillText('하드웨어 Z-버퍼 깊이 (밝을수록 가까움)', xZ, headerH * 0.5);
+
+            for (let r = 0; r < rows.length; r++) {
+                const item = rows[r];
+                state.pdoEnabled = (item.stage === 4);
+                const strip = renderCamera1DStrip(item.stage, item.box);
+                const N = strip.pixels.length;
+                const y = headerH + r * (rowH + rowGap);
+
+                ctx.fillStyle = item.color;
+                ctx.fillText(item.label, 8, y + rowH * 0.5);
+
+                const pxW = eachBarW / N;
+                for (let i = 0; i < N; i++) {
+                    const p = strip.pixels[i];
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(xRGB + i * pxW, y, Math.ceil(pxW), rowH);
+
+                    if (!Number.isFinite(p.depth)) {
+                        ctx.fillStyle = '#050b18';
+                    } else {
+                        const norm = 1.0 - clamp((p.depth - 240) / 260, 0, 1);
+                        ctx.fillStyle = `rgb(${Math.round(14 + norm * 80)},${Math.round(45 + norm * 195)},${Math.round(85 + norm * 170)})`;
+                    }
+                    ctx.fillRect(xZ + i * pxW, y, Math.ceil(pxW), rowH);
+                }
+            }
+
+            state.pdoEnabled = savedPDO;
+            state.shellEnabled = savedShell;
+        }
+
+        // =====================================================================
+        // 7. 단계별 문맥 격리 (Context Isolation) & 우측 설명/진단 패널 갱신
+        // =====================================================================
+        const STAGE_TEXT = {
+            1: {
+                badge: 'STAGE 1',
+                title: '로우폴리 + 노멀 맵 (기준 단계)',
+                desc: `
+                    <p><strong class="text-slate-100">흰색 정점 4개·선분 3개</strong>로 이루어진 평평한 로우폴리 벽면입니다. 점선 윤곽은 원래 표현하고 싶은 돌 모양입니다.</p>
+                    <p><strong class="text-purple-300">보라색 화살표(노멀 맵)</strong>가 표면 법선만 기울여 광원 각도에 따른 밝기 변화는 흉내 내지만, <strong class="text-amber-300">노란 검사 시선</strong>은 돌을 그냥 통과해 평평한 기준선(<code class="text-sky-300">UV_0</code>)에 곧장 부딪힙니다.</p>
+                    <p>그 결과 ① 앞쪽 돌이 뒤쪽 깊은 줄눈을 가리지 못하고, ② 코너 외곽선이 자로 그은 듯 평평하며, ③ Z-버퍼 깊이도 일직선입니다.</p>
+                `,
+                formula: `UV_hit = UV_0  (시차 이동 Δu = 0)\nShade  = Albedo(UV_0) * max(0, dot(N_map, L))\nZ_out  = Z_flat_mesh`
+            },
+            2: {
+                badge: 'STAGE 2',
+                title: 'Steep POM (레이마칭 + 선형 보간)',
+                desc: `
+                    <p><strong class="text-amber-300">노란 검사 시선</strong>이 높이 구간을 <strong class="text-sky-300">하늘색 빈 원(공기 층)</strong>으로 한 층씩 내려가며 돌 높이 <code class="text-slate-200">H(u)</code>와 비교합니다.</p>
+                    <p>돌 표면 아래로 들어간 <strong class="text-red-400">첫 빨간 점</strong>을 만나면 직전 층과 선형 보간해 정확한 <strong class="text-emerald-300">초록 히트 점(UV_hit)</strong>을 찾습니다. 이제 앞쪽 돌이 뒤쪽 틈새를 실제로 가립니다!</p>
+                    <p>하지만 <strong class="text-rose-300">빨간 점선 원(볼록 코너)</strong> 바깥으로 지나가는 시선은 기본 폴리곤을 빗나가 셰이더가 실행되지 않으므로 외곽 실루엣은 여전히 평평하고, Z-버퍼(<strong class="text-cyan-300">청록 ✕</strong>)도 평면 위치에 머뭅니다.</p>
+                `,
+                formula: `while (rayH > Height(currUV)) {\n    currUV += stepUV;  rayH -= 1.0 / N;\n}\nt      = (prevRayH - prevMapH) / ((prevRayH - prevMapH) + (currMapH - currRayH));\nUV_hit = lerp(prevUV, currUV, t);`
+            },
+            3: {
+                badge: 'STAGE 3',
+                title: 'Silhouette POM (프리즘 쉘 + discard) & 자체 그림자',
+                desc: `
+                    <p>기본 정점을 바깥 법선으로 밀어내 <strong class="text-violet-300">보라색 점선 프리즘 쉘</strong>을 씌우고, 시선이 그 볼륨 안에서 레이마칭합니다.</p>
+                    <p>코너와 외곽 가장자리에서 돌 사이 빈 허공을 통과해 프리즘 밖으로 빠져나간 시선은 <strong class="text-rose-400">빨간 ✕ 마크(discard)</strong>로 픽셀을 폐기합니다. 아래 카메라 화면 바의 양끝이 실제 돌 요철 모양으로 깨져 나간 것을 확인하세요!</p>
+                    <p>또한 히트 지점에서 광원으로 <strong class="text-amber-300">주황 점선 2차 그림자 레이</strong>를 쏴 이웃 돌에 막히면(<strong class="text-orange-400">주황 점</strong>) 오목한 틈새에 자체 그늘을 드리웁니다.</p>
+                `,
+                formula: `P_shell = P_base + N_miter * heightScale;\nif (rayExitsPrismWithoutHit) discard; // 외곽 실루엣 절단\nShadow  = 1.0 - maxBlockerSlope(UV_hit -> Light);`
+            },
+            4: {
+                badge: 'STAGE 4',
+                title: 'Pixel Depth Offset (SV_Depth) & 글리치 분석',
+                desc: `
+                    <p><strong class="text-emerald-300">초록색 교차 박스</strong>를 벽면 돌 틈새로 드래그해 보세요. <strong class="text-cyan-300">청록색 굵은 실선</strong>은 실제 Z-버퍼에 기록된 깊이입니다.</p>
+                    <p><code class="text-cyan-200">PDO OFF</code>일 때는 외곽 프리즘 쉘의 평평한 깊이가 기록되어 빈 공기가 초록 박스를 일직선으로 가려버립니다(<strong class="text-rose-400">빨간 오차 점</strong>). <code class="text-cyan-200">PDO ON</code>을 켜면 픽셀마다 깊이를 안쪽 돌 표면까지 밀어 넣어 박스가 돌 뒤로는 숨고 줄눈 틈새로는 파고듭니다.</p>
+                    <p>좌측의 <strong class="text-rose-300">글리치 재현 버튼 ①·②·③</strong>을 눌러 스침 각도 계단 현상과 프리즘 쉘 절단도 직접 실험해 보세요.</p>
+                `,
+                formula: `worldHitPos = worldShellPos + viewRayDir * hitDist; // hitDist >= 0\nSV_DepthLessEqual = ProjectReverseZ(worldHitPos);   // Early-Z 보존!`
+            },
+            5: {
+                badge: 'STAGE 5',
+                title: '1~4단계 실시간 화면 & Z-버퍼 종합 비교',
+                desc: `
+                    <p>위 2D 캔버스에서 <strong class="text-sky-300">카메라</strong>, <strong class="text-amber-300">광원</strong>, <strong class="text-emerald-300">초록 교차 박스</strong>를 드래그하면 중앙의 4단계 카메라 화면 및 Z-버퍼 스트립이 동시에 갱신됩니다.</p>
+                    <p><strong class="text-slate-200">1→2단계</strong>에서 벽 내부 벽돌 위치가 시차로 이동하고, <strong class="text-violet-300">3단계</strong>에서 양끝 외곽 실루엣이 넓어지며 틈새 그늘이 생기고, <strong class="text-cyan-300">4단계</strong>에서 Z-버퍼가 요철 무늬로 바뀌며 초록 박스가 돌 사이사이에 정확히 맞물립니다.</p>
+                `,
+                formula: `4 Base Verts -> 8 Prism Shell Verts + BC4 Heightmap\n= 시차 차폐 + 외곽 실루엣 + 자체 그림자 + 정밀 Z-교차`
+            }
+        };
+
+        function applyStageContextIsolation() {
+            const st = state.stage;
+
+            // 탭 활성화 표시
+            document.querySelectorAll('.stage-tab').forEach(btn => {
+                btn.classList.toggle('active', Number(btn.dataset.stage) === st);
+            });
+
+            // 좌측 컨트롤 문맥 격리 (현재 단계에 쓰이지 않는 패널은 display: none)
+            document.getElementById('ctrl-raymarch').style.display = (st >= 2 && st <= 4) ? '' : 'none';
+            document.getElementById('anim-panel').style.display = (st === 2 || st === 3) ? '' : 'none';
+            document.getElementById('ctrl-silhouette').style.display = (st === 3 || st === 4) ? '' : 'none';
+            document.getElementById('ctrl-pdo-glitch').style.display = (st === 4) ? '' : 'none';
+
+            // 중앙 하단 프리뷰 vs Stage 5 4단 비교 스트립 전환
+            document.getElementById('single-preview-card').style.display = (st <= 4) ? '' : 'none';
+            document.getElementById('stage5-strip-card').style.display = (st === 5) ? '' : 'none';
+
+            // 우측 패널 문맥 격리
+            document.getElementById('ray-inspector-panel').style.display = (st <= 4) ? '' : 'none';
+            document.getElementById('row-parallax').style.display = (st >= 2) ? '' : 'none';
+            document.getElementById('row-steps').style.display = (st >= 2) ? '' : 'none';
+            document.getElementById('row-shadow').style.display = (st >= 3) ? '' : 'none';
+            document.getElementById('glitch-diag-panel').style.display = (st === 4) ? '' : 'none';
+            document.getElementById('stage5-table-panel').style.display = (st === 5) ? '' : 'none';
+
+            // 우측 설명 텍스트 갱신
+            const info = STAGE_TEXT[st];
+            document.getElementById('stage-badge').textContent = info.badge;
+            document.getElementById('stage-title').textContent = info.title;
+            document.getElementById('stage-desc').innerHTML = info.desc;
+            document.getElementById('stage-formula').textContent = info.formula;
+
+            // 캔버스 상단 안내 문구 갱신
+            const hint = document.getElementById('canvas-hint');
+            if (st === 4) {
+                hint.textContent = '초록색 교차 박스를 돌 틈새로 드래그하고 PDO 토글을 껐다 켜 보세요';
+            } else if (st === 5) {
+                hint.textContent = '카메라·광원·초록 박스를 드래그해 아래 4단계 스트립의 차이를 동시에 비교하세요';
+            } else {
+                hint.textContent = '카메라·광원·노란 검사 시선 과녁을 드래그해 시차와 실루엣 변화를 확인하세요';
+            }
+
+            // 다른 탭으로 이동 시 스텝 애니메이션 해제
+            if (st !== 2 && st !== 3) {
+                stopStepAnim(true);
+            }
+
+            rebuildLegend();
+        }
+
+        // 현재 캔버스에 실제로 그려지고 있는 기호만 범례에 표시 (AGENTS.md 2.3 준수)
+        function rebuildLegend() {
+            const st = state.stage;
+            const items = [];
+
+            if (st === 1) {
+                items.push({ dot: 'bg-slate-200 border border-sky-500', text: '로우폴리 평면 메시 (4 정점)' });
+                items.push({ dot: 'bg-purple-400', text: '기울어진 노멀 맵 법선' });
+                items.push({ dot: 'border border-dashed border-slate-400', text: '목표 돌 높이 윤곽 (미적용)' });
+                items.push({ dot: 'bg-yellow-400', text: '검사 시선' });
+            } else if (st === 2) {
+                items.push({ dot: 'bg-sky-400', text: '기본 평면 폴리곤' });
+                items.push({ dot: 'border-2 border-sky-400 bg-slate-900', text: '공기 층 스텝' });
+                items.push({ dot: 'bg-red-500', text: '표면 아래 첫 진입 스텝' });
+                items.push({ dot: 'bg-emerald-400', text: '보간된 히트 점 (UV_hit)' });
+                items.push({ dot: 'border border-dashed border-rose-400', text: '코너 실루엣 절단 영역' });
+            } else if (st === 3) {
+                if (state.shellEnabled) {
+                    items.push({ dot: 'border border-dashed border-violet-400', text: '돌출 프리즘 쉘' });
+                    items.push({ dot: 'bg-rose-500', text: '범위 이탈 픽셀 폐기 (discard ✕)' });
+                }
+                items.push({ dot: 'bg-emerald-400', text: '돌 히트 지점' });
+                if (state.selfShadow) {
+                    items.push({ dot: 'bg-orange-400', text: '광원 2차 자체 그림자 레이' });
+                }
+            } else if (st === 4 || st === 5) {
+                items.push({ dot: 'bg-cyan-400', text: '기록된 Z-버퍼 깊이선' });
+                items.push({ dot: 'border-2 border-emerald-400 bg-emerald-400/25', text: '교차 테스트 박스' });
+                items.push({ dot: 'border border-dashed border-violet-400', text: '프리즘 쉘' });
+                if (st === 4 && (!state.pdoEnabled || state.lockShell || !state.miterJoin)) {
+                    items.push({ dot: 'bg-rose-500', text: '깊이/쉘 글리치 발생 부위' });
+                }
+            }
+
+            const wrap = document.getElementById('legend-items');
+            wrap.innerHTML = items.map(it =>
+                `<span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm ${it.dot} inline-block shrink-0"></span><span>${it.text}</span></span>`
+            ).join('');
+        }
+
+        function updateInspectorUI(res, renderStage) {
+            const st = state.stage;
+            const useShell = (renderStage >= 3 && state.shellEnabled);
+
+            // 상단 배지 갱신
+            document.getElementById('top-verts').textContent = useShell ? '8 정점 (프리즘 쉘)' : '4 정점 (기본 메시)';
+            document.getElementById('top-samples').textContent =
+                st === 1 ? '1회 (노멀 맵)' : `${res && res.samplesUsed ? res.samplesUsed : state.raySteps}회`;
+
+            const earlyEl = document.getElementById('top-earlyz');
+            if (st < 4 || !state.pdoEnabled) {
+                earlyEl.textContent = '활성 (기본 Z)';
+                earlyEl.className = 'text-emerald-400 font-semibold';
+            } else if (state.conservativeZ) {
+                earlyEl.textContent = '보수적 활성 (+Δz)';
+                earlyEl.className = 'text-cyan-400 font-semibold';
+            } else {
+                earlyEl.textContent = '비활성 (임의 SV_Depth)';
+                earlyEl.className = 'text-rose-400 font-semibold';
+            }
+
+            // Stage 5 비교표의 동적 샘플 수 갱신
+            if (st === 5) {
+                document.getElementById('tb-pom-samples').textContent = `${state.raySteps}회`;
+                document.getElementById('tb-sil-samples').textContent = `${state.raySteps + 12}회`;
+                document.getElementById('tb-pdo-samples').textContent = `${state.raySteps + 12}회`;
+                return;
+            }
+
+            const pill = document.getElementById('ray-status-pill');
+            if (!res || (!res.hit && !res.discarded)) {
+                pill.textContent = res && res.missedCornerStone ? '폴리곤 밖 (절단)' : (res && res.leakedCornerSeam ? '코너 균열 관통' : '허공 미충돌');
+                pill.className = 'font-mono text-[10px] px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30';
+                document.getElementById('ins-ndotv').textContent = '-';
+                document.getElementById('ins-uv0').textContent = '-';
+                document.getElementById('ins-uvhit').textContent = '-';
+                document.getElementById('ins-steps').textContent = '0';
+                document.getElementById('ins-shadow').textContent = '-';
+                document.getElementById('ins-zdepth').textContent = '기록 없음';
+            } else if (res.discarded) {
+                pill.textContent = '픽셀 폐기 (discard)';
+                pill.className = 'font-mono text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40';
+                document.getElementById('ins-ndotv').textContent = res.ndotv.toFixed(2);
+                document.getElementById('ins-uv0').textContent = res.uv0.toFixed(3);
+                document.getElementById('ins-uvhit').textContent = '이탈 (하늘 노출)';
+                document.getElementById('ins-steps').textContent = `${res.steps.length} / ${state.raySteps}`;
+                document.getElementById('ins-shadow').textContent = '-';
+                document.getElementById('ins-zdepth').textContent = '폐기됨 (배경 유지)';
+            } else {
+                pill.textContent = res.clippedTop ? '쉘 천장 절단!' : (res.hitPending ? '마칭 진행 중' : '표면 히트');
+                pill.className = res.clippedTop
+                    ? 'font-mono text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                    : 'font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+
+                document.getElementById('ins-ndotv').textContent =
+                    `${res.ndotv.toFixed(2)} ${res.ndotv < 0.42 ? '(비스듬함)' : '(안정)'}`;
+                document.getElementById('ins-uv0').textContent = res.uv0.toFixed(3);
+                const du = res.uvHit - res.uv0;
+                document.getElementById('ins-uvhit').textContent =
+                    `${res.uvHit.toFixed(3)} (${du >= 0 ? '+' : ''}${du.toFixed(3)})`;
+                document.getElementById('ins-steps').textContent =
+                    `${res.steps.length || 1} / ${state.raySteps}`;
+                document.getElementById('ins-shadow').textContent =
+                    !state.selfShadow ? 'OFF' : (res.shadow.blocked ? `차폐 그늘 (${Math.round(res.shadow.factor * 100)}%)` : '직사광 100%');
+
+                if (st === 4 && res.shellDist !== undefined) {
+                    const dz = res.zBufferDist - res.shellDist;
+                    document.getElementById('ins-zdepth').textContent =
+                        state.pdoEnabled ? `${res.zBufferDist.toFixed(1)} px (+${dz.toFixed(1)} 보정)` : `${res.zBufferDist.toFixed(1)} px (평면 쉘 고정)`;
+                } else {
+                    document.getElementById('ins-zdepth').textContent = `${res.zBufferDist.toFixed(1)} px (평면)`;
+                }
+            }
+
+            // Stage 4 글리치 실시간 진단 카드 업데이트
+            if (st === 4) {
+                const grazing = res && res.ndotv !== undefined && res.ndotv < 0.48;
+                const stepRisk = state.raySteps <= 8 || (!state.linearInterp && state.raySteps <= 14) || (grazing && state.raySteps <= 11);
+                const bStep = document.getElementById('badge-stepping');
+                const dStep = document.getElementById('desc-stepping');
+                if (stepRisk) {
+                    bStep.textContent = '계단 현상 발생';
+                    bStep.className = 'font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300';
+                    dStep.textContent = `층 수(${state.raySteps}층)가 부족하거나 선형 보간이 꺼져 좁은 돌 봉우리를 건너뛰고 층계 단차가 나타납니다.`;
+                } else {
+                    bStep.textContent = '정상';
+                    bStep.className = 'font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300';
+                    dStep.textContent = '충분한 층 분할과 직전·현재 스텝 선형 보간으로 비스듬한 각도에서도 매끄럽게 수렴합니다.';
+                }
+
+                const shellOverflow = state.lockShell && state.heightScale > state.lockedShellHeight + 0.5;
+                const seamSplit = !state.miterJoin;
+                const bClip = document.getElementById('badge-clipping');
+                const dClip = document.getElementById('desc-clipping');
+                if (shellOverflow || seamSplit) {
+                    bClip.textContent = shellOverflow && seamSplit ? '천장 절단 + 코너 균열' : (shellOverflow ? '쉘 상단 평면 절단' : '코너 법선 분리 균열');
+                    bClip.className = 'font-mono text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300';
+                    dClip.textContent = shellOverflow
+                        ? '돌출 높이가 프리즘 쉘 두께(48px)를 초과해 봉우리 윗부분이 빨간 실선처럼 평평하게 잘려 나갔습니다.'
+                        : '코너 정점이 면 법선대로 따로 벌어지면서 두 프리즘 사이에 빨간 V자 균열 구멍이 뚫렸습니다.';
+                } else {
+                    bClip.textContent = '수밀 유지';
+                    bClip.className = 'font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300';
+                    dClip.textContent = '프리즘 쉘 두께가 최대 돌 높이와 일치하며 마이터 법선 결합으로 코너가 완전히 닫혀 있습니다.';
+                }
+
+                const bEarly = document.getElementById('badge-earlyz');
+                const dEarly = document.getElementById('desc-earlyz');
+                if (!state.pdoEnabled) {
+                    bEarly.textContent = 'PDO 꺼짐 (교차 오류)';
+                    bEarly.className = 'font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300';
+                    dEarly.textContent = '깊이 재작성을 끄면 Early-Z는 유지되지만, 외곽 쉘의 빈 공기가 초록색 교차 박스를 일직선으로 가려버립니다.';
+                } else if (state.conservativeZ) {
+                    bEarly.textContent = '보수적 Early-Z 유지';
+                    bEarly.className = 'font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300';
+                    dEarly.textContent = '외곽 쉘에서 카메라 반대쪽(+Δz)으로만 깊이를 밀어 넣으므로 SV_DepthLessEqual(Reverse-Z)로 Early-Z 컬링이 보존됩니다.';
+                } else {
+                    bEarly.textContent = 'Early-Z 강제 비활성!';
+                    bEarly.className = 'font-mono text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300';
+                    dEarly.textContent = '방향 제한 없는 임의 SV_Depth 출력을 선언하면 가려진 벽 픽셀까지 비싼 레이마칭이 전부 실행되어 성능이 급락합니다.';
+                }
+            }
+        }
+
+        // =====================================================================
+        // 8. 마우스/터치 인터랙션 (핸들 드래그 & 하이트맵 직접 조각)
+        // =====================================================================
+        function eventToVirtualPos(e) {
+            const rect = mainCanvas.getBoundingClientRect();
+            return {
+                x: ((e.clientX - rect.left) / rect.width) * VW,
+                y: ((e.clientY - rect.top) / rect.height) * VH
+            };
+        }
+
+        function sculptAtPoint(px, py) {
+            const shellH = Math.max(getActiveShellHeight(), state.heightScale, 30);
+            const quads = buildPrismQuads(shellH + 25, true);
+            for (const q of quads) {
+                const info = pointInQuadToUVH(q, px, py, shellH);
+                if (info.uLocal >= -0.05 && info.uLocal <= 1.05 && info.h01 >= -0.4 && info.h01 <= 1.6) {
+                    const centerIdx = Math.round(info.uGlobal * (TEX_RES - 1));
+                    const radius = 11;
+                    const delta = state.tool === 'raise' ? 0.045 : -0.045;
+                    for (let d = -radius; d <= radius; d++) {
+                        const idx = centerIdx + d;
+                        if (idx >= 0 && idx < TEX_RES) {
+                            const w = Math.cos((d / radius) * Math.PI * 0.5);
+                            heightTex[idx] = clamp(heightTex[idx] + delta * w * w, 0.05, 0.97);
+                        }
+                    }
+                    drawScene();
+                    return;
+                }
+            }
+        }
+
+        mainCanvas.addEventListener('pointerdown', e => {
+            const p = eventToVirtualPos(e);
+            mainCanvas.setPointerCapture(e.pointerId);
+
+            if (state.tool === 'raise' || state.tool === 'carve') {
+                state.dragging = 'sculpt';
+                sculptAtPoint(p.x, p.y);
+                return;
+            }
+
+            // 핸들 히트 판정 우선순위: 검사 과녁 -> 교차 박스(Stage 4/5) -> 카메라 -> 광원
+            if (state.stage !== 5 && Math.hypot(p.x - state.inspectTarget.x, p.y - state.inspectTarget.y) < 22) {
+                state.dragging = 'inspect';
+                return;
+            }
+            if ((state.stage === 4 || state.stage === 5)) {
+                const b = state.probeBox;
+                if (Math.abs(p.x - b.x) <= b.w * 0.5 + 10 && Math.abs(p.y - b.y) <= b.h * 0.5 + 10) {
+                    state.dragging = 'box';
+                    state.dragOffset = { x: b.x - p.x, y: b.y - p.y };
+                    return;
+                }
+            }
+            if (Math.hypot(p.x - state.camera.x, p.y - state.camera.y) < 24) {
+                state.dragging = 'camera';
+                return;
+            }
+            if (Math.hypot(p.x - state.light.x, p.y - state.light.y) < 24) {
+                state.dragging = 'light';
+                return;
+            }
+
+            // 빈 공간 클릭 시 검사 시선 과녁을 해당 위치로 즉시 이동 (Stage 1~4)
+            if (state.stage !== 5) {
+                state.inspectTarget.x = clamp(p.x, 220, 720);
+                state.inspectTarget.y = clamp(p.y, 40, 520);
+                state.dragging = 'inspect';
+                drawScene();
+            }
+        });
+
+        mainCanvas.addEventListener('pointermove', e => {
+            if (!state.dragging) return;
+            const p = eventToVirtualPos(e);
+
+            if (state.dragging === 'sculpt') {
+                sculptAtPoint(p.x, p.y);
+                return;
+            }
+            if (state.dragging === 'camera') {
+                state.camera.x = clamp(p.x, 35, 385);
+                state.camera.y = clamp(p.y, 35, 525);
+            } else if (state.dragging === 'light') {
+                state.light.x = clamp(p.x, 35, 620);
+                state.light.y = clamp(p.y, 25, 535);
+            } else if (state.dragging === 'inspect') {
+                state.inspectTarget.x = clamp(p.x, 220, 720);
+                state.inspectTarget.y = clamp(p.y, 35, 525);
+            } else if (state.dragging === 'box') {
+                state.probeBox.x = clamp(p.x + state.dragOffset.x, 260, 540);
+                state.probeBox.y = clamp(p.y + state.dragOffset.y, 80, 480);
+            }
+            drawScene();
+        });
+
+        window.addEventListener('pointerup', () => {
+            state.dragging = null;
+        });
+
+        // =====================================================================
+        // 9. UI 컨트롤 바인딩 & 스텝 애니메이션 / 글리치 프리셋
+        // =====================================================================
+        document.querySelectorAll('.stage-tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.stage = Number(btn.dataset.stage);
+                applyStageContextIsolation();
+                drawScene();
+            });
+        });
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                buildPreset(btn.dataset.preset);
+                drawScene();
+            });
+        });
+
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.tool = btn.dataset.tool;
+            });
+        });
+
+        const slHeight = document.getElementById('sl-height');
+        slHeight.addEventListener('input', () => {
+            state.heightScale = Number(slHeight.value);
+            document.getElementById('val-height').textContent = `${state.heightScale} px`;
+            drawScene();
+        });
+
+        const slSteps = document.getElementById('sl-steps');
+        slSteps.addEventListener('input', () => {
+            state.raySteps = Number(slSteps.value);
+            document.getElementById('val-steps').textContent = `${state.raySteps} 층`;
+            if (state.stepLimit !== null && state.stepLimit > state.raySteps) {
+                state.stepLimit = state.raySteps;
+            }
+            updateAnimBadge();
+            drawScene();
+        });
+
+        document.getElementById('tg-interp').addEventListener('change', e => {
+            state.linearInterp = e.target.checked;
+            drawScene();
+        });
+
+        document.getElementById('tg-shell').addEventListener('change', e => {
+            state.shellEnabled = e.target.checked;
+            rebuildLegend();
+            drawScene();
+        });
+
+        document.getElementById('tg-shadow').addEventListener('change', e => {
+            state.selfShadow = e.target.checked;
+            rebuildLegend();
+            drawScene();
+        });
+
+        document.getElementById('tg-pdo').addEventListener('change', e => {
+            state.pdoEnabled = e.target.checked;
+            rebuildLegend();
+            drawScene();
+        });
+
+        document.getElementById('tg-conservative-z').addEventListener('change', e => {
+            state.conservativeZ = e.target.checked;
+            drawScene();
+        });
+
+        document.getElementById('tg-miter').addEventListener('change', e => {
+            state.miterJoin = e.target.checked;
+            rebuildLegend();
+            drawScene();
+        });
+
+        document.getElementById('tg-lock-shell').addEventListener('change', e => {
+            state.lockShell = e.target.checked;
+            rebuildLegend();
+            drawScene();
+        });
+
+        // 단일 스텝 마칭 애니메이터
+        function updateAnimBadge() {
+            const badge = document.getElementById('anim-badge');
+            if (state.stepLimit === null) {
+                badge.textContent = '전체 완료';
+            } else {
+                badge.textContent = `Step ${state.stepLimit} / ${state.raySteps}`;
+            }
+        }
+
+        function stopStepAnim(resetToAll) {
+            if (state.animTimer) {
+                clearInterval(state.animTimer);
+                state.animTimer = null;
+            }
+            document.getElementById('btn-step-play').textContent = '▶ 재생';
+            if (resetToAll) {
+                state.stepLimit = null;
+                updateAnimBadge();
+            }
+        }
+
+        document.getElementById('btn-step-next').addEventListener('click', () => {
+            stopStepAnim(false);
+            if (state.stepLimit === null || state.stepLimit >= state.raySteps) {
+                state.stepLimit = 1;
+            } else {
+                state.stepLimit += 1;
+            }
+            updateAnimBadge();
+            drawScene();
+        });
+
+        document.getElementById('btn-step-all').addEventListener('click', () => {
+            stopStepAnim(true);
+            drawScene();
+        });
+
+        document.getElementById('btn-step-play').addEventListener('click', () => {
+            if (state.animTimer) {
+                stopStepAnim(false);
+                return;
+            }
+            state.stepLimit = 0;
+            document.getElementById('btn-step-play').textContent = '⏸ 정지';
+            state.animTimer = setInterval(() => {
+                if (state.stepLimit < state.raySteps) {
+                    state.stepLimit += 1;
+                    updateAnimBadge();
+                    drawScene();
+                } else {
+                    stopStepAnim(true);
+                    drawScene();
+                }
+            }, 240);
+        });
+
+        // Stage 4 원클릭 글리치 재현 프리셋
+        function syncControlInputs() {
+            slHeight.value = state.heightScale;
+            document.getElementById('val-height').textContent = `${state.heightScale} px`;
+            slSteps.value = state.raySteps;
+            document.getElementById('val-steps').textContent = `${state.raySteps} 층`;
+            document.getElementById('tg-interp').checked = state.linearInterp;
+            document.getElementById('tg-shell').checked = state.shellEnabled;
+            document.getElementById('tg-shadow').checked = state.selfShadow;
+            document.getElementById('tg-pdo').checked = state.pdoEnabled;
+            document.getElementById('tg-conservative-z').checked = state.conservativeZ;
+            document.getElementById('tg-miter').checked = state.miterJoin;
+            document.getElementById('tg-lock-shell').checked = state.lockShell;
+            rebuildLegend();
+        }
+
+        document.getElementById('btn-glitch-step').addEventListener('click', () => {
+            state.camera.x = 345;
+            state.camera.y = 72;
+            state.inspectTarget = { x: 470, y: 292 };
+            state.raySteps = 5;
+            state.linearInterp = false;
+            state.lockShell = false;
+            state.miterJoin = true;
+            state.pdoEnabled = true;
+            syncControlInputs();
+            drawScene();
+        });
+
+        document.getElementById('btn-glitch-clip').addEventListener('click', () => {
+            state.camera.x = 128;
+            state.camera.y = 148;
+            state.inspectTarget = { x: 468, y: 205 };
+            state.heightScale = 76;
+            state.lockShell = true;
+            state.miterJoin = false;
+            state.raySteps = 16;
+            state.linearInterp = true;
+            syncControlInputs();
+            drawScene();
+        });
+
+        document.getElementById('btn-glitch-z').addEventListener('click', () => {
+            state.camera.x = 118;
+            state.camera.y = 150;
+            state.probeBox.x = 446;
+            state.probeBox.y = 286;
+            state.heightScale = 52;
+            state.lockShell = false;
+            state.miterJoin = true;
+            state.pdoEnabled = false;
+            state.raySteps = 18;
+            state.linearInterp = true;
+            syncControlInputs();
+            drawScene();
+        });
+
+        document.getElementById('btn-glitch-reset').addEventListener('click', () => {
+            state.camera.x = 118;
+            state.camera.y = 142;
+            state.light.x = 185;
+            state.light.y = 74;
+            state.inspectTarget = { x: 470, y: 274 };
+            state.probeBox.x = 446;
+            state.probeBox.y = 286;
+            state.heightScale = 48;
+            state.raySteps = 18;
+            state.linearInterp = true;
+            state.shellEnabled = true;
+            state.selfShadow = true;
+            state.pdoEnabled = true;
+            state.conservativeZ = true;
+            state.miterJoin = true;
+            state.lockShell = false;
+            syncControlInputs();
+            drawScene();
+        });
+
+        window.addEventListener('resize', () => drawScene());
+
+        // 초기 실행
+        buildPreset('masonry');
+        applyStageContextIsolation();
+        drawScene();
+    })();
+    </script>
+</body>
+</html>
