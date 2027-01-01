@@ -244,7 +244,7 @@
                 </div>
 
                 <label class="flex items-center justify-between cursor-pointer py-0.5" id="opt-padding">
-                    <span class="text-slate-200">바깥 1칸 이웃 패딩 표시</span>
+                    <span class="text-slate-200">바깥 1칸을 이웃 패딩으로 사용 (도형 생성 제외)</span>
                     <input type="checkbox" id="tg-padding" checked class="accent-sky-500 w-4 h-4">
                 </label>
 
@@ -323,7 +323,7 @@
                     <span id="inspected-row-label" class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Row Y = 16</span>
                 </div>
                 <p class="text-[11px] text-slate-400 mb-2.5">
-                    아래 32칸은 캔버스의 왼쪽 끝(<code class="text-slate-300">X=0</code>)부터 오른쪽 끝(<code class="text-slate-300">X=31</code>) 칸과 똑같은 위치입니다.
+                    아래 32칸은 캔버스의 왼쪽 끝(<code class="text-slate-300">X=0</code>)부터 오른쪽 끝(<code class="text-slate-300">X=31</code>) 칸과 똑같은 위치입니다. 양 끝 패딩 칸은 이웃과 비교할 때만 쓰고 선분을 만들지 않습니다.
                 </p>
 
                 <div class="space-y-2">
@@ -337,7 +337,7 @@
 
                     <div>
                         <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-0.5">
-                            <span>② 오른쪽으로 1칸 민 뒤 반전: 내 오른쪽이 빈 칸이면 1</span>
+                            <span>② 오른쪽 이웃 값을 가져와 반전: 오른쪽이 비면 1</span>
                             <span id="hex-shift" class="text-slate-400">0xFFFFFFFF</span>
                         </div>
                         <div id="bits-shift" class="grid gap-px" style="grid-template-columns: repeat(32, minmax(0, 1fr));"></div>
@@ -345,7 +345,7 @@
 
                     <div>
                         <div class="flex justify-between text-[10px] font-mono text-emerald-300 mb-0.5">
-                            <span>③ ①과 ②가 둘 다 1인 곳 → 오른쪽 초록 선분이 생기는 칸</span>
+                            <span>③ ①·② 모두 1인 안쪽 칸 → 오른쪽 선분</span>
                             <span id="hex-cull-r" class="text-emerald-400">0x00000000</span>
                         </div>
                         <div id="bits-cull-r" class="grid gap-px" style="grid-template-columns: repeat(32, minmax(0, 1fr));"></div>
@@ -353,7 +353,7 @@
 
                     <div>
                         <div class="flex justify-between text-[10px] font-mono text-sky-300 mb-0.5">
-                            <span>④ 반대로 왼쪽이 빈 칸인 곳 → 왼쪽 초록 선분이 생기는 칸</span>
+                            <span>④ 반대로 왼쪽이 빈 안쪽 칸 → 왼쪽 선분</span>
                             <span id="hex-cull-l" class="text-sky-400">0x00000000</span>
                         </div>
                         <div id="bits-cull-l" class="grid gap-px" style="grid-template-columns: repeat(32, minmax(0, 1fr));"></div>
@@ -429,9 +429,9 @@
                 html: `
                     <p><strong class="text-emerald-400">┃ 초록 실선 + 눈금</strong>: 블록 오른쪽(+X) 또는 왼쪽(-X)이 <strong>빈 칸(공기)</strong>이라 바깥으로 드러난 세로 면입니다.</p>
                     <p><strong class="text-sky-400">━ 하늘색 실선 + 눈금</strong>: 블록 위(-Y) 또는 아래(+Y)가 빈 칸이라 드러난 가로 면입니다. (벽 안쪽의 빨간 선들은 모두 제거됨)</p>
-                    <p><strong class="text-amber-300">┄ 노란 점선 가로줄</strong>: 지금 마우스가 가리키는 줄입니다. 한 칸씩 검사하지 않고, <strong>32칸 전체를 오른쪽/왼쪽으로 1칸 밀어 겹쳐보는 것만으로</strong> 아래 비트표처럼 노출된 면 위치만 <code class="text-emerald-300">1</code>로 남습니다.</p>
+                    <p><strong class="text-amber-300">┄ 노란 점선 가로줄</strong>: 지금 마우스가 가리키는 줄입니다. 한 칸씩 검사하지 않고, <strong>32칸 전체를 양옆으로 1칸씩 밀어 겹쳐보는 것만으로</strong> 아래 비트표처럼 노출된 면 위치만 <code class="text-emerald-300">1</code>로 남습니다.</p>
                 `,
-                formula: '오른쪽 노출 면 = 내 줄 & ~(내 줄 >>> 1)\n왼쪽 노출 면   = 내 줄 & ~(내 줄 <<  1)'
+                formula: '오른쪽 노출 면 = 내 줄 & ~(내 줄 >>> 1) & 안쪽\n왼쪽 노출 면   = 내 줄 & ~(내 줄 <<  1) & 안쪽\n안쪽 = 패딩 칸(X=0, X=31)만 0인 마스크'
             },
             3: {
                 badge: '3단계 · 그림 읽기',
@@ -463,7 +463,7 @@
                     <ul class="list-disc pl-4 space-y-1 text-slate-300">
                         <li><strong class="text-amber-300">● 노란 원 &amp; 하늘색 점</strong>: 카메라 위치와 시선입니다 (드래그해 이동·회전 가능).</li>
                         <li><strong class="text-sky-300/80">┆ 흐린 세로/가로 점선</strong>: 카메라 시야에 들어온 <strong>고정 격자선</strong> 중, 양옆이 둘 다 공기이거나 둘 다 벽 내부라서 GPU가 <strong>화면에 안 그리고 버린(<code class="text-rose-400">discard</code>) 투명 구간</strong>입니다.</li>
-                        <li><strong class="text-emerald-400">┃ 굵고 밝은 실선 + 눈금</strong>: 고정 격자선 위에서 <strong>&ldquo;카메라 쪽 = 공기, 반대쪽 = 블록&rdquo;</strong>인 곳만 살아남아 실제 그려진 표면입니다.</li>
+                        <li><strong class="text-emerald-400">┃ 굵고 밝은 실선 + 눈금</strong>: 고정 격자선 위에서 <strong>&ldquo;카메라 쪽 = 공기, 반대쪽 = 블록&rdquo;</strong>인 곳만 살아남은 면입니다. 이 그림은 앞뒤 가림을 계산하지 않으므로, <strong>앞벽에 가려질 면도 실선으로 보입니다</strong>.</li>
                     </ul>
                 `,
                 formula: '카메라 쪽 칸 == 공기 && 반대쪽 칸 == 블록 → 그리기(Kept)\n그 외 모든 고정 격자선 구간              → 버리기(discard)'
@@ -474,11 +474,11 @@
                 html: `
                     <p>왼쪽 캔버스에 그려진 똑같은 블록 모양을 처리할 때 각 방식의 비용을 막대 두 줄로 비교합니다.</p>
                     <ul class="list-disc pl-4 space-y-1 text-slate-300">
-                        <li><strong>위쪽 컬러 막대 (도형 수)</strong>: 화면을 그리기 위해 만들어지는 선분/사각형 개수입니다. 짧을수록 GPU가 그릴 도형이 적습니다.</li>
-                        <li><strong>아래쪽 회색 막대 (CPU 연산)</strong>: 블록 모양이 바뀔 때 도형을 다시 계산하는 횟수입니다. 4단계(Global Lattice)는 고정 격자선을 그대로 쓰므로 <strong>항상 0</strong>입니다.</li>
+                        <li><strong>위쪽 컬러 막대 (도형 수)</strong>: 화면을 그리기 위해 만들어지는 도형 개수입니다. 세는 단위가 <strong>변, 선분, 사각형, 격자선</strong>으로 서로 다르므로, 막대 길이만으로 GPU 비용을 비교할 수 없습니다.</li>
+                        <li><strong>아래쪽 회색 막대 (CPU 연산)</strong>: 블록 모양이 바뀔 때 도형을 다시 계산하는 횟수입니다. 칸을 비트로 바꾸는 준비와 면 비트를 줄·열로 옮기는 작업은 세지 않아, <strong>2·3단계는 실제보다 적게</strong> 나옵니다. 4단계(Global Lattice)는 고정 격자선을 그대로 쓰므로 <strong>항상 0</strong>입니다.</li>
                     </ul>
                 `,
-                formula: '3단계 Binary Greedy : 도형 수 최소 + 빠른 재계산\n4단계 Global Lattice: 재계산 0회 (단, 점선 구간의 discard 비용 발생)'
+                formula: '3단계: 넓은 면일수록 도형이 크게 줄어듦\n       (체커보드는 합칠 칸이 없음)\n4단계: 재계산 0회\n       (대신 점선 구간의 discard 비용 발생)'
             }
         };
 
@@ -541,6 +541,7 @@
         }
 
         // Pack a greedy quad into a single 32-bit integer (uint32 = 4 bytes!)
+        // 2D only: adding z (6b) for 3D exceeds 32 bits, so a 3D engine needs two uint32.
         // Layout: [x: 6b][y: 6b][w-1: 6b][h-1: 6b][normal: 3b][matId: 5b] = 32 bits!
         function packQuad32(x, y, w, h, normalDir, matId) {
             return (
@@ -946,6 +947,7 @@
             const greedy = computeBinaryGreedy(cull);
             const lattice = computeGlobalLattice();
             cached = { naive, cull, greedy, lattice };
+            updateAnimBadge(); // 도형 개수가 바뀔 때마다 단계 배지도 함께 갱신
         }
 
         function drawEdgeSegment(s, cellPx, color, widthPx, showNormal) {
@@ -1119,7 +1121,8 @@
                     for (let i = 0; i < limit; i++) {
                         const e = edges[i];
                         const col = state.perMaterial ? MATERIALS[e.mat].stroke : QUAD_BORDER[i % QUAD_BORDER.length];
-                        drawEdgeSegment(e, cell, col, 3.4 * dpr, true);
+                        const isHover = i === state.hoveredQuadIdx;
+                        drawEdgeSegment(e, cell, isHover ? '#fbbf24' : col, (isHover ? 5 : 3.4) * dpr, true);
                         // End-cap ticks showing merged span!
                         ctx.fillStyle = '#ffffff';
                         if (e.dir === '+X' || e.dir === '-X') {
@@ -1246,12 +1249,13 @@
                     : `
                         <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400"></span>하나로 합쳐진 긴 외곽 면</span>
                         <span class="flex items-center gap-1.5"><span class="w-1.5 h-3 bg-white"></span>합쳐진 선분의 양끝 경계</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 bg-amber-400"></span>마우스로 가리킨 선분</span>
                     `;
             } else if (state.stage === 4) {
                 el.innerHTML = `
                     <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-400"></span>카메라 (드래그)</span>
                     <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 border-t border-dashed border-sky-400"></span>고정 격자선(discard된 투명 구간)</span>
-                    <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400"></span>살아남은 실제 표면</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400"></span>버려지지 않은 면 (가림 미적용)</span>
                 `;
             }
         }
@@ -1317,8 +1321,8 @@
 
                 document.getElementById('hex-raw').textContent = `${popcnt32(rawMask)}칸 채워짐`;
                 document.getElementById('hex-shift').textContent = '';
-                document.getElementById('hex-cull-r').textContent = `오른쪽 선분 ${popcnt32(rf)}개`;
-                document.getElementById('hex-cull-l').textContent = `왼쪽 선분 ${popcnt32(lf)}개`;
+                document.getElementById('hex-cull-r').textContent = `${popcnt32(rf)}개`;
+                document.getElementById('hex-cull-l').textContent = `${popcnt32(lf)}개`;
 
                 renderBitRow('bits-raw', rawMask, 'background:#0284c7;', '#ffffff');
                 renderBitRow('bits-shift', invShift, 'background:#334155;', '#cbd5e1');
@@ -1352,10 +1356,12 @@
                     </div>
                 `;
             } else if (s === 3) {
-                dTitle.textContent = '가리킨 사각형의 32비트(4바이트) 압축 결과';
+                const shapeName = state.greedyTarget === 'quads' ? '사각형' : '선분';
                 dBadge.textContent = 'uint32 × 1';
                 const qList = state.greedyTarget === 'quads' ? greedy.quads : greedy.mergedEdges;
-                const q = qList[state.hoveredQuadIdx >= 0 && state.hoveredQuadIdx < qList.length ? state.hoveredQuadIdx : 0];
+                const hasHover = state.hoveredQuadIdx >= 0 && state.hoveredQuadIdx < qList.length;
+                const q = qList[hasHover ? state.hoveredQuadIdx : 0];
+                dTitle.textContent = `${hasHover ? '가리킨' : '첫 번째'} ${shapeName}의 32비트(4바이트) 압축 결과`;
                 if (q) {
                     const bin = (q.packed >>> 0).toString(2).padStart(32, '0');
                     const wVal = q.w !== undefined ? q.w : (q.dir === '+Y' || q.dir === '-Y' ? q.len : 1);
@@ -1366,11 +1372,11 @@
                         </div>
                         <div class="font-mono text-[10px] bg-slate-950 border border-slate-800 rounded p-2 leading-relaxed">
                             <div><span class="text-amber-300">${bin.slice(0,5)}</span> <span class="text-purple-300">${bin.slice(5,8)}</span> <span class="text-emerald-300">${bin.slice(8,14)}</span> <span class="text-emerald-400">${bin.slice(14,20)}</span> <span class="text-sky-300">${bin.slice(20,26)}</span> <span class="text-sky-400">${bin.slice(26,32)}</span></div>
-                            <div class="text-slate-400 mt-1">재질(5칸) + 방향(3칸) + 세로(6칸) + 가로(6칸) + Y(6칸) + X(6칸) = <strong>숫자 1개(32비트)</strong>에 사각형 1개 정보가 전부 들어갑니다.</div>
+                            <div class="text-slate-400 mt-1">재질(5칸) + 방향(3칸) + 세로(6칸) + 가로(6칸) + Y(6칸) + X(6칸) = <strong>숫자 1개(32비트)</strong>에 ${shapeName} 1개 정보가 전부 들어갑니다. 3D에서는 Z(6칸)가 더 필요해 32비트를 넘으므로 숫자 2개를 씁니다.</div>
                         </div>
                     `;
                 } else {
-                    dBody.innerHTML = `<div class="text-slate-500">캔버스에 블록을 그리면 합쳐진 사각형의 32비트 압축 정보가 표시됩니다.</div>`;
+                    dBody.innerHTML = `<div class="text-slate-500">캔버스에 블록을 그리면 합쳐진 ${shapeName}의 32비트 압축 정보가 표시됩니다.</div>`;
                 }
             } else if (s === 4) {
                 dTitle.textContent = '고정 격자선 위에서 살아남은 픽셀 vs 버려진 픽셀';
@@ -1389,7 +1395,7 @@
                             <div class="text-emerald-400 font-bold">0회 (계산 안 함)</div>
                         </div>
                         <div class="bg-slate-950 border border-slate-800 rounded p-2">
-                            <div class="text-slate-500 text-[10px]">굵은 실선 (그려진 표면)</div>
+                            <div class="text-slate-500 text-[10px]">굵은 실선 (버려지지 않은 면)</div>
                             <div class="text-emerald-300 font-bold">${lattice.keptFragments.length}칸</div>
                         </div>
                         <div class="bg-slate-950 border border-slate-800 rounded p-2">
@@ -1405,11 +1411,11 @@
                 const maxPrim = Math.max(1, naive.edges);
                 const maxOps  = Math.max(1, naive.ops);
                 const rows = [
-                    { name: '1단계. Naive (모든 칸의 4변)', prim: naive.edges, ops: naive.ops, col: 'bg-rose-500' },
-                    { name: '2단계. Bitwise Cull (안쪽 변 제거)', prim: cull.faceCount, ops: cull.ops, col: 'bg-amber-400' },
-                    { name: '3단계. Binary Greedy (외곽 선분 병합)', prim: greedy.mergedEdges.length, ops: greedy.bitOpsEdges, col: 'bg-sky-400' },
-                    { name: '3단계. Binary Greedy (2D 사각형 병합)', prim: greedy.quads.length, ops: greedy.bitOpsQuads, col: 'bg-emerald-400' },
-                    { name: '4단계. Global Lattice (고정 격자선)', prim: lattice.activePlanes.length, ops: 0, col: 'bg-purple-400' }
+                    { name: '1단계. Naive (모든 칸의 4변)', unit: '변', prim: naive.edges, ops: naive.ops, col: 'bg-rose-500' },
+                    { name: '2단계. Bitwise Cull (안쪽 변 제거)', unit: '변', prim: cull.faceCount, ops: cull.ops, col: 'bg-amber-400' },
+                    { name: '3단계. Binary Greedy (외곽 선분 병합)', unit: '선분', prim: greedy.mergedEdges.length, ops: greedy.bitOpsEdges, col: 'bg-sky-400' },
+                    { name: '3단계. Binary Greedy (2D 사각형 병합)', unit: '사각형', prim: greedy.quads.length, ops: greedy.bitOpsQuads, col: 'bg-emerald-400' },
+                    { name: '4단계. Global Lattice (고정 격자선)', unit: '격자선', prim: lattice.activePlanes.length, ops: 0, col: 'bg-purple-400' }
                 ];
                 let bHtml = '';
                 for (const r of rows) {
@@ -1419,7 +1425,7 @@
                         <div class="bg-slate-950 border border-slate-800 rounded p-2.5">
                             <div class="flex justify-between text-[11px] mb-1.5">
                                 <span class="text-slate-200 font-semibold">${r.name}</span>
-                                <span class="text-slate-400">도형 <strong class="text-white">${r.prim}</strong> · CPU <strong class="text-emerald-300">${r.ops}</strong></span>
+                                <span class="text-slate-400">${r.unit} <strong class="text-white">${r.prim}</strong> · CPU <strong class="text-emerald-300">${r.ops}</strong></span>
                             </div>
                             <div class="flex items-center gap-2 mb-1">
                                 <span class="text-[10px] text-slate-500 w-8">도형</span>
@@ -1498,7 +1504,6 @@
             }
 
             state.animLimit = Infinity;
-            updateAnimBadge();
             recomputeAll();
             renderCanvas();
         };
@@ -1532,8 +1537,20 @@
             renderCanvas();
         }
 
+        // 현재 병합 방식의 목록에서 마우스가 가리킨 도형 번호를 찾는다 (사각형 또는 선분)
         function findHoveredQuad(gx, gy) {
             if (!cached) return -1;
+            if (state.greedyTarget === 'faces') {
+                let best = -1, bestDist = 0.5; // 반 칸 안에서 가장 가까운 선분
+                cached.greedy.mergedEdges.forEach((e, i) => {
+                    const vertical = e.dir === '+X' || e.dir === '-X';
+                    const ex = vertical ? e.x : Math.max(e.x, Math.min(e.x + e.len, gx));
+                    const ey = vertical ? Math.max(e.y, Math.min(e.y + e.len, gy)) : e.y;
+                    const dist = Math.hypot(gx - ex, gy - ey);
+                    if (dist < bestDist) { bestDist = dist; best = i; }
+                });
+                return best;
+            }
             const qs = cached.greedy.quads;
             for (let i = 0; i < qs.length; i++) {
                 const q = qs[i];
@@ -1662,6 +1679,7 @@
                 document.querySelectorAll('#greedy-target-btns .submode-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 state.greedyTarget = btn.dataset.target;
+                state.hoveredQuadIdx = -1; // 두 방식은 목록이 달라 번호를 이어 쓸 수 없다
                 stopAnim();
                 state.animLimit = Infinity;
                 updateAnimBadge();
@@ -1679,7 +1697,6 @@
             stopAnim();
             voxels.fill(MAT_AIR);
             state.animLimit = Infinity;
-            updateAnimBadge();
             recomputeAll();
             renderCanvas();
         });
