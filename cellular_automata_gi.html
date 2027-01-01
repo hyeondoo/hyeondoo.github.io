@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>셀룰러 오토마타 전역 조명(CAGI) 단계별 시뮬레이터</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#wrap-main { padding-bottom: 50%; }
+#wrap-main.tall { padding-bottom: 58%; }
+#desc b.k { color: #60a5fa; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 62%; } #wrap-main.tall { padding-bottom: 236%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>셀룰러 오토마타 전역 조명: 이웃 칸끼리 정수를 주고받아 빛 퍼뜨리기</h1>
+        <p>땅속 동굴을 옆에서 자른 48×24칸 격자입니다. 어두운 칸은 공기, 윤곽이 있는 칸은 블록입니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title">동굴 단면</b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="빛이 퍼지는 격자 단면"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel"><h3>조작</h3><div class="ctl">
+            <div class="btns" data-in="2 3 4 5 6"><button id="b-play" aria-pressed="true">멈추기</button><button id="b-step">+1 틱</button><button id="b-reset">빛 지우고 다시</button></div>
+            <div class="btns" id="brush"><button data-b="pick" aria-pressed="true">칸 고르기</button><button data-b="stone">돌</button><button data-b="red">빨간 벽</button><button data-b="lamp">램프</button><button data-b="air">지우기</button></div>
+            <div class="btns" data-in="1 2 3 4 5 6"><button id="b-map">지형 되돌리기</button></div>
+            <label class="sl" data-in="3 4 5 6"><span>섞는 비율 <b class="num" id="v-mix"></b></span><input type="range" id="mix" min="0" max="256" step="16"></label>
+            <label class="tg" data-in="4 5 6"><span>벽에서 튕기기</span><input type="checkbox" id="t-bounce" checked></label>
+            <label class="sl" data-in="5"><span>빛의 최댓값 <b class="num" id="v-bits"></b></span><input type="range" id="bits" min="6" max="12" step="1"></label>
+            <label class="tg" data-in="5"><span>나눗셈의 나머지 살리기</span><input type="checkbox" id="t-rem" checked></label>
+            <label class="tg" data-in="6"><span>변화 없는 타일 건너뛰기</span><input type="checkbox" id="t-cull" checked></label>
+            <label class="sl" data-in="1 2 4 7"><span>태양 기울기 <b class="num" id="v-sun"></b></span><input type="range" id="sun" min="-50" max="50" step="2"></label>
+            <label class="tg" data-in="1 2 4 7"><span>램프</span><input type="checkbox" id="t-lamp" checked></label>
+            <label class="tg" data-in="2 4 7"><span>하늘빛</span><input type="checkbox" id="t-sky" checked></label>
+            <label class="tg" data-in="1 2 4 7"><span>태양빛</span><input type="checkbox" id="t-sun" checked></label>
+        </div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+        <section class="panel" id="table-panel" hidden><h3>광선 추적 기준과의 차이</h3><div class="tbl"><table><thead><tr><th>방식</th><th>빛이 닿은 칸</th><th>평균 밝기</th><th>평균 오차</th></tr></thead><tbody id="tbody"></tbody></table></div></section>
+    </aside>
+</main>
+<div class="foot">
+    <details class="panel">
+        <summary>영상 요약 (52초)</summary>
+        <div class="tbl"><table>
+            <thead><tr><th>구간</th><th>내용</th></tr></thead>
+            <tbody>
+                <tr><td class="num">0:00</td><td>블록으로 된 동굴에 간접광이 들어온 완성 화면입니다.</td></tr>
+                <tr><td class="num">0:05</td><td>자막과 함께 블록 발광, 하늘빛, 태양빛을 하나씩 켜고 끕니다. 태양빛만 켜도 동굴 안쪽 벽이 간접광으로 밝아집니다. → 2·4단계</td></tr>
+                <tr><td class="num">0:25</td><td>절벽 틈과 좁은 통로를 보여 줍니다. 통로에서는 파란 발광 블록의 빛이 주변 벽 전체로 번집니다. → 3·4단계</td></tr>
+                <tr><td class="num">0:36</td><td>물 표면의 반사를 보여 줍니다. 반사와 굴절은 셀룰러 오토마타가 아니라 레이 트레이싱입니다.</td></tr>
+            </tbody></table></div>
+        <div class="tbl"><table>
+            <thead><tr><th>제작자가 설명란과 답글에서 밝힌 점</th></tr></thead>
+            <tbody>
+                <tr><td>정수만 쓰는 셀룰러 오토마타로 빛의 전파, 확산, 튕김을 계산합니다.</td></tr>
+                <tr><td>바로 옆 칸만 읽고, 빛이 유체와 비슷하게 퍼집니다. Light Propagation Volumes와 관련이 있습니다.</td></tr>
+                <tr><td>큰 블록 크기의 격자에서 GPU로 계산하며, 시뮬레이션 틱마다 한 단계만 진행합니다. → 2단계</td></tr>
+                <tr><td>이전 프레임에서 변하지 않은 구역은 갱신하지 않습니다. → 6단계</td></tr>
+                <tr><td>경로 추적보다 품질은 거칠지만 훨씬 빠르다고 합니다. 측정값은 공개하지 않았습니다. → 7단계</td></tr>
+                <tr><td>난반사만 담당합니다. 디노이저가 복셀 면마다 조명을 한 값으로 합쳐 블록 단위로 보입니다.</td></tr>
+            </tbody></table></div>
+        <p>영상은 칸을 갱신하는 정확한 식을 공개하지 않습니다. 네 방향 정수, 섞는 비율, 나머지 처리는 위 설명에 맞도록 이 문서에서 설계한 규칙입니다.</p>
+    </details>
+    <p class="src">정리한 영상: <a href="https://www.youtube.com/watch?v=nNJG2GAHsQk" target="_blank" rel="noopener noreferrer">xima, Voxel Engine Dev: Solving Global Illumination with Cellular Automata (2024)</a> · <a href="./agents/cellular_automata_gi.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const GW = 48, GH = 24, N = GW * GH, TS = 4, TW = GW / TS, TH = GH / TS, EXPO = 3.6;
+const C = { ray: '#facc15', vox: '#22d3ee', light: '#fb923c', cut: '#a78bfa', bad: '#f87171', sky: '#60a5fa', mesh: '#94a3b8' };
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+// 0 오른쪽, 1 왼쪽, 2 아래, 3 위. 반대 방향은 d ^ 1
+const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1], ARROW = ['→ 오른쪽', '← 왼쪽', '↓ 아래', '↑ 위'];
+const AIR = 0, STONE = 1, RED = 2, LAMP = 3, GREEN = 4;
+const ALB = [[0, 0, 0], [184, 178, 168], [210, 46, 36], [0, 0, 0], [70, 180, 78]]; // 반사율 × 256
+const LAMPC = [1, .5, .16], SKYC = [.2, .28, .42], SUNC = [1, .92, .76];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const S = { stage: 1, mix: 128, bounce: true, rem: true, cull: true, bits: 12, sunA: 18, lamp: true, sky: true, sun: true, play: true, brush: 'pick', sel: 15 * GW + 12 };
+
+const cell = new Uint8Array(N);
+function makeMap() {
+    cell.fill(AIR);
+    const box = (x0, y0, x1, y1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x >= 0 && x < GW && y >= 0 && y < GH) cell[y * GW + x] = t; };
+    box(0, 6, 47, 23, STONE); box(0, 5, 5, 5, STONE); box(20, 4, 33, 5, STONE); box(25, 3, 30, 3, STONE); box(40, 5, 47, 5, STONE);
+    box(9, 6, 14, 12, AIR); box(5, 12, 26, 20, AIR); box(7, 11, 20, 11, AIR); box(27, 17, 35, 20, AIR); box(36, 11, 44, 20, AIR);
+    box(4, 12, 4, 20, RED); box(18, 21, 26, 21, GREEN); box(19, 18, 21, 20, STONE); box(20, 17, 20, 17, STONE);
+    box(40, 11, 40, 11, LAMP);
+}
+makeMap();
+
+// 태양이 직접 닿는 면: sunF[칸*4 + d] = 칸의 d 방향 면이 받는 세기 (0..1)
+const sunF = new Float32Array(N * 4);
+function solidAt(x, y) { return y >= 0 && x >= 0 && x < GW && y < GH && cell[y * GW + x] !== AIR; }
+function ray(ox, oy, dx, dy) { // 격자 DDA. 처음 만난 블록과 면을 돌려줌
+    let x = Math.floor(ox), y = Math.floor(oy); const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, ix = Math.abs(1 / dx), iy = Math.abs(1 / dy);
+    let tx = (dx > 0 ? x + 1 - ox : ox - x) * ix, ty = (dy > 0 ? y + 1 - oy : oy - y) * iy;
+    for (let g = 0; g < 200; g++) {
+        let t, face; if (tx < ty) { t = tx; x += sx; tx += ix; face = sx > 0 ? 1 : 0; } else { t = ty; y += sy; ty += iy; face = sy > 0 ? 3 : 2; }
+        if (y < 0) return { sky: true, t }; if (x < 0 || x >= GW || y >= GH) return { t }; if (cell[y * GW + x] !== AIR) return { c: y * GW + x, face, t };
+    }
+    return { t: 0 };
+}
+const sunDir = () => { const a = S.sunA * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; }; // 빛이 나아가는 방향
+function computeSun() {
+    sunF.fill(0); if (!S.sun) return; const [lx, ly] = sunDir();
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const c = y * GW + x; if (cell[c] === AIR || cell[c] === LAMP) continue;
+        for (let d = 0; d < 4; d++) { const nx = x + DX[d], ny = y + DY[d]; if (ny >= GH || nx < 0 || nx >= GW || solidAt(nx, ny)) continue; const cos = -(DX[d] * lx + DY[d] * ly); if (cos <= 1e-3) continue;
+            if (ny < 0 || ray(x + .5 + DX[d] * .501, y + .5 + DY[d] * .501, -lx || 1e-9, -ly).sky) sunF[c * 4 + d] = cos; } }
+}
+
+const M = N * 12; // 칸 × 방향 4 × RGB 3
+let f = new Int32Array(M), g2 = new Int32Array(M), src = new Int32Array(M), skyI = [0, 0, 0], dirty = new Uint8Array(TW * TH).fill(1), active = new Uint8Array(TW * TH), tick = 0, worked = 0, changed = 0;
+const unit = () => 1 << S.bits;
+function computeSrc() { // 블록 면이 스스로 내보내는 빛: 램프 + 태양이 직접 닿은 면의 첫 반사
+    computeSun(); const u = unit(), old = src; src = new Int32Array(M);
+    for (let c = 0; c < N; c++) if (cell[c] !== AIR) for (let d = 0; d < 4; d++) for (let q = 0; q < 3; q++) src[c * 12 + d * 3 + q] = Math.round(u * ((cell[c] === LAMP && S.lamp ? LAMPC[q] : 0) + sunF[c * 4 + d] * SUNC[q] * ALB[cell[c]][q] / 256));
+    for (let i = 0; i < M; i++) if (old[i] !== src[i]) { const c = i / 12 | 0; dirty[((c / GW | 0) / TS | 0) * TW + ((c % GW) / TS | 0)] = 1; }
+    const s2 = SKYC.map(q => S.sky ? Math.round(q * u) : 0); if (s2.some((q, i) => q !== skyI[i])) { skyI = s2; dirty.fill(1); }
+}
+const A = new Int32Array(4);
+function gather(c, q, p) { // 칸 c로 들어오는 네 방향의 정수
+    const x = c % GW, y = c / GW | 0;
+    for (let d = 0; d < 4; d++) {
+        const nx = x - DX[d], ny = y - DY[d]; let a = 0;
+        if (ny < 0) a = skyI[q];
+        else if (nx >= 0 && nx < GW && ny < GH) { const n = ny * GW + nx; a = cell[n] === AIR ? f[n * 12 + d * 3 + q] : src[n * 12 + d * 3 + q] + (p.bounce ? (f[c * 12 + (d ^ 1) * 3 + q] * ALB[cell[n]][q]) >> 8 : 0); }
+        A[d] = a;
+    }
+}
+function params() { const s = S.stage; return { mix: s < 3 ? 0 : S.mix, bounce: s >= 4 && S.bounce, rem: s === 5 ? S.rem : true, cull: s === 6 && S.cull }; }
+function step(p) {
+    if (p.cull) for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { let a = dirty[y * TW + x]; for (let d = 0; d < 4 && !a; d++) { const nx = x + DX[d], ny = y + DY[d]; if (nx >= 0 && ny >= 0 && nx < TW && ny < TH) a = dirty[ny * TW + nx]; } active[y * TW + x] = a; } else active.fill(1);
+    dirty.fill(0); worked = 0; changed = 0;
+    for (let c = 0; c < N; c++) {
+        const x = c % GW, y = c / GW | 0, ti = (y / TS | 0) * TW + (x / TS | 0);
+        if (!active[ti]) continue; worked++;
+        let ch = false;
+        if (cell[c] !== AIR) { for (let i = c * 12; i < c * 12 + 12; i++) { g2[i] = 0; if (f[i]) ch = true; } }
+        else for (let q = 0; q < 3; q++) {
+            gather(c, q, p); let m = 0;
+            for (let d = 0; d < 4; d++) { const t = (A[d] * p.mix) >> 8; A[d] -= t; m += t; }
+            for (let d = 0; d < 4; d++) { const i = c * 12 + d * 3 + q, o = A[d] + ((m + (p.rem ? (d + x + y * 2) & 3 : 0)) >> 2); g2[i] = o; if (o !== f[i]) ch = true; }
+        }
+        if (ch) { dirty[ti] = 1; changed++; }
+    }
+    // 건너뛴 타일은 두 버퍼의 값이 이미 같으므로 복사하지 않는다
+    const t = f; f = g2; g2 = t; tick++;
+}
+function resetLight() { f.fill(0); g2.fill(0); dirty.fill(1); tick = 0; worked = 0; }
+const val = (F, c, q) => (F[c * 12 + q] + F[c * 12 + 3 + q] + F[c * 12 + 6 + q] + F[c * 12 + 9 + q]) / 4;
+
+// 기준: 칸 중심에서 여러 방향으로 광선을 쏘아 벽에서 계속 튕기는 2D 경로 추적
+let ref = null, cmp = null;
+function startRef() { ref = { sum: new Float64Array(N * 3), n: 0 }; }
+function refPass() {
+    const k = ref.n, sky = SKYC.map(q => S.sky ? q : 0);
+    for (let c = 0; c < N; c++) { if (cell[c] !== AIR) continue;
+        let a = (k + ((c * 7919) % 997) / 997) * 2.399963229728653, ox = c % GW + .5, oy = (c / GW | 0) + .5, dx = Math.cos(a) || 1e-9, dy = Math.sin(a) || 1e-9, w0 = 1, w1 = 1, w2 = 1;
+        for (let b = 0; b < 10; b++) {
+            const h = ray(ox, oy, dx, dy); if (h.sky) { ref.sum[c * 3] += w0 * sky[0]; ref.sum[c * 3 + 1] += w1 * sky[1]; ref.sum[c * 3 + 2] += w2 * sky[2]; break; } if (h.c === undefined) break;
+            const t = cell[h.c]; if (t === LAMP) { if (S.lamp) { ref.sum[c * 3] += w0 * LAMPC[0]; ref.sum[c * 3 + 1] += w1 * LAMPC[1]; ref.sum[c * 3 + 2] += w2 * LAMPC[2]; } break; }
+            const s = sunF[h.c * 4 + h.face], al = ALB[t]; w0 *= al[0] / 256; w1 *= al[1] / 256; w2 *= al[2] / 256;
+            ref.sum[c * 3] += w0 * s * SUNC[0]; ref.sum[c * 3 + 1] += w1 * s * SUNC[1]; ref.sum[c * 3 + 2] += w2 * s * SUNC[2];
+            const nx = DX[h.face], ny = DY[h.face], sn = 2 * Math.random() - 1, cs = Math.sqrt(1 - sn * sn); ox += dx * h.t + nx * 1e-4; oy += dy * h.t + ny * 1e-4;
+            dx = nx * cs - ny * sn || 1e-9; dy = ny * cs + nx * sn || 1e-9;
+        } }
+    ref.n++;
+}
+function buildCompare() { // 같은 장면을 조건만 바꿔 멈출 때까지 계산
+    const keep = { f, g2, dirty, tick, bits: S.bits }; S.bits = 12; computeSrc(); cmp = [];
+    for (const [name, mix, bounce] of [['전파만', 0, false], ['전파 + 섞기', S.mix, false], ['전파 + 섞기 + 튕기기', S.mix, true]]) {
+        f = new Int32Array(M); g2 = new Int32Array(M); tick = 0; changed = 1; for (let i = 0; i < 1500 && changed; i++) step({ mix, bounce, rem: true, cull: false }); cmp.push({ name, f });
+    }
+    f = keep.f; g2 = keep.g2; dirty = new Uint8Array(TW * TH).fill(1); tick = keep.tick; S.bits = keep.bits; computeSrc(); startRef();
+}
+
+const INFO = {
+1: { tab: '1. 직접광만', title: '빛이 직접 닿은 면만 밝은 상태', hint: '블록을 놓거나 태양 기울기를 바꿔 보세요',
+    desc: '<p><b class="y">노란 선</b>은 태양빛이 들어오는 길이고, <b class="y">노란 면</b>은 태양이 직접 닿은 블록 면입니다. <b class="l">주황 칸</b>은 스스로 빛나는 램프입니다.</p><p>빛은 블록에 닿고 끝납니다. 그래서 수직 구멍 바로 아래를 벗어난 동굴은 모두 검습니다.</p>',
+    f: '면의 밝기 = 태양이 보이면 태양 × cos, 아니면 0', leg: [['ray', '태양빛과 직접 닿은 면'], ['light', '램프']] },
+2: { tab: '2. 옆 칸으로 보내기', title: '한 틱에 한 칸씩 곧게 전파', hint: '빛 지우고 다시를 누른 뒤 +1 틱을 눌러 보세요',
+    desc: '<p>공기 칸은 <b>네 방향 정수</b>를 하나씩 가집니다. 칸 안의 <b>짧은 흰 선</b>이 그 방향으로 나가는 빛이며, 밝을수록 값이 큽니다.</p><p>틱마다 오른쪽 값은 오른쪽 칸으로, 아래쪽 값은 아래 칸으로 옮겨 갑니다. 밝은 면, 램프, <b class="k">하늘</b>이 출발점입니다.</p><p>방향이 바뀌지 않으므로 출발점과 <b>같은 줄</b>에 있는 칸만 밝아집니다.</p>',
+    f: '들어온값[d] = 뒤쪽 칸의 나간값[d]\n나간값[d]   = 들어온값[d]', leg: [['mesh', '네 방향으로 나가는 빛'], ['sky', '하늘에서 들어오는 빛'], ['ray', '고른 칸']] },
+3: { tab: '3. 섞기', title: '들어온 빛의 일부를 네 방향에 나누기', hint: '섞는 비율을 0에서 천천히 올려 보세요',
+    desc: '<p>칸마다 들어온 정수의 일부를 모은 뒤 <b>네 방향에 똑같이</b> 나눕니다. 나머지는 가던 방향으로 계속 갑니다.</p><p>흰 선이 여러 방향으로 생기면서, 2단계에서 검었던 옆 칸과 모퉁이 뒤까지 밝아집니다.</p><p>비율이 <b>0</b>이면 2단계와 같은 줄무늬가 되고, 크면 빛이 제자리에 머물러 멀리 가지 못합니다.</p>',
+    f: '모은값    = Σ (들어온값[d] × 비율) >> 8\n나간값[d] = 남은값[d] + 모은값 / 4', leg: [['mesh', '네 방향으로 나가는 빛'], ['ray', '고른 칸']] },
+4: { tab: '4. 튕기기', title: '벽에 닿은 빛을 벽 색으로 돌려보내기', hint: '튕기기를 껐다 켜며 왼쪽 빨간 벽을 보세요',
+    desc: '<p>뒤쪽 칸이 블록이면, 지난 틱에 그 블록으로 나갔던 값에 <b>블록의 반사율</b>을 곱해 되받습니다.</p><p>스위치를 <b>켜면</b> 동굴 전체가 밝아지고, <b class="r">빨간 벽</b> 앞 공기가 붉어집니다. <b>끄면</b> 벽에 닿은 빛이 사라집니다.</p><p>램프, 하늘빛, 태양빛을 하나씩 끄면 각 빛이 어디까지 번졌는지 볼 수 있습니다.</p>',
+    f: '뒤쪽 칸이 블록이면:\n들어온값[d] = 블록 발광\n  + (이 칸의 나간값[반대 d] × 반사율) >> 8', leg: [['bad', '빨간 벽'], ['light', '램프'], ['ray', '고른 칸']] },
+5: { tab: '5. 정수와 나머지', title: '나눗셈에서 버려지는 빛 막기', hint: '최댓값을 64로 낮추고 스위치를 꺼 보세요',
+    desc: '<p>7을 넷으로 나누면 1씩이고 <b>3이 남습니다</b>. 스위치를 <b>끄면</b> 칸마다 이 나머지를 버려서, 출발점에서 먼 동굴이 먼저 검게 꺼집니다.</p><p><b>켜면</b> 방향마다 0, 1, 2, 3을 다르게 더한 뒤 나눕니다. 네 몫의 합이 원래 수와 정확히 같아 빛이 사라지지 않습니다.</p><p>최댓값이 작을수록 나머지의 비중이 커져 두 상태의 차이가 커집니다.</p>',
+    f: '버림: 7/4, 7/4, 7/4, 7/4 → 1+1+1+1 = 4\n살림: (7+0)/4, (7+1)/4, (7+2)/4, (7+3)/4\n      → 1+2+2+2 = 7', leg: [['light', '램프'], ['ray', '고른 칸']] },
+6: { tab: '6. 건너뛰기', title: '변하지 않는 타일은 계산하지 않기', hint: '빛이 멈춘 뒤 돌이나 램프를 놓아 보세요',
+    desc: '<p><b class="n">하늘색 타일</b>은 이번 틱에 계산한 4×4칸입니다. 지난 틱에 자신이나 옆 타일의 정수가 하나라도 바뀐 곳입니다.</p><p>정수는 더 바뀌지 않는 순간이 분명해서, 빛이 다 퍼지면 타일이 모두 꺼집니다.</p><p>블록을 놓거나 지우면 그 주변 타일부터 다시 켜집니다.</p>',
+    f: '계산함 = 바뀜[이 타일] 또는 바뀜[옆 타일]\n바뀜   = 새 정수 ≠ 이전 정수인 칸이 있음', leg: [['vox', '이번 틱에 계산한 타일'], ['light', '램프']] },
+7: { tab: '7. 비교', title: '광선 추적 기준과 나란히 보기', hint: '램프, 하늘빛, 태양빛을 하나씩 꺼 보세요',
+    desc: '<p>앞의 세 그림은 정수가 <b>더 바뀌지 않을 때까지</b> 계산한 결과입니다. 마지막 그림은 칸마다 광선을 사방으로 쏘아 벽에서 계속 튕긴 기준입니다.</p><p>단계를 더할수록 동굴 안쪽까지 밝아져 기준에 가까워집니다. 그래도 네 방향으로만 이동하므로 램프 주변의 밝기 모양과 모퉁이 그림자는 기준과 다릅니다.</p>',
+    f: '', leg: [['light', '램프'], ['bad', '빨간 벽']] }
+};
+
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al) { g.font = '600 11px ' + FONT; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); }
+const tone = v => Math.round(255 * Math.pow(1 - Math.exp(-v * EXPO), 1 / 2.2)), rgb = (a, b, c) => `rgb(${tone(a)},${tone(b)},${tone(c)})`;
+function paint(g, ox, oy, k, get, dark) { // get(c, q) = 공기 칸의 밝기 (0..1 단위)
+    for (let c = 0; c < N; c++) {
+        const x = c % GW, y = c / GW | 0, t = cell[c], X = ox + x * k, Y = oy + y * k;
+        if (t === AIR) { g.fillStyle = dark ? '#05080f' : rgb(get(c, 0), get(c, 1), get(c, 2)); g.fillRect(X, Y, k + .5, k + .5); continue; }
+        if (t === LAMP) { g.fillStyle = S.lamp ? '#ffb454' : '#4a3a28'; g.fillRect(X, Y, k + .5, k + .5); continue; }
+        const e = [0, 0, 0]; let n = 0;
+        for (let d = 0; d < 4; d++) { const nx = x + DX[d], ny = y + DY[d]; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH || cell[ny * GW + nx] !== AIR) continue; n++; for (let q = 0; q < 3; q++) e[q] = Math.max(e[q], (dark ? 0 : get(ny * GW + nx, q)) + sunF[c * 4 + d] * SUNC[q] * .5); }
+        g.fillStyle = n ? rgb(...e.map((v, q) => v * ALB[t][q] / 256 + .004)) : '#10151f'; g.fillRect(X, Y, k + .5, k + .5);
+        if (k > 9) { g.strokeStyle = 'rgba(148,163,184,.22)'; g.lineWidth = 1; g.strokeRect(X + .5, Y + .5, k - 1, k - 1); }
+    }
+}
+let view = {};
+function draw() {
+    const { g, w, h } = setup($('cv')), st = S.stage;
+    if (st === 7) { const two = w > 520, cw = two ? w / 2 : w, rows = two ? 2 : 4, ch = h / rows, k = Math.min((cw - 8) / GW, (ch - 28) / GH);
+        [...cmp.map(q => [q.name, (c, i) => val(q.f, c, i) / 4096]), ['광선 추적 기준', (c, i) => ref.n ? ref.sum[c * 3 + i] / ref.n : 0]].forEach(([name, get], i) => { const ox = (two ? i % 2 : 0) * cw + 4, oy = (two ? i >> 1 : i) * ch + 24; paint(g, ox, oy, k, get); label(g, name, ox + 2, oy - 12, '#e2e8f0'); }); return; }
+    const k = Math.min(w / GW, h / GH), ox = (w - GW * k) / 2, oy = (h - GH * k) / 2, u = unit(); view = { k, ox, oy };
+    paint(g, ox, oy, k, (c, q) => val(f, c, q) / u, st === 1);
+    const X = x => ox + x * k, Y = y => oy + y * k;
+    if (st === 1) {
+        if (S.sun) { const [lx, ly] = sunDir(); g.strokeStyle = 'rgba(250,204,21,.38)'; g.lineWidth = 1; for (let i = -24; i < GW + 24; i += 1) { const x0 = i + .5; if (x0 < 0 || x0 >= GW) continue; const q = ray(x0, 1e-4, lx || 1e-9, ly); g.beginPath(); g.moveTo(X(x0), Y(0)); g.lineTo(X(x0 + lx * q.t), Y(ly * q.t)); g.stroke(); } }
+        g.strokeStyle = C.ray; g.lineWidth = 3; for (let c = 0; c < N; c++) for (let d = 0; d < 4; d++) if (sunF[c * 4 + d] > .02) { const x = c % GW, y = c / GW | 0, a = d === 0 ? [1, 0, 1, 1] : d === 1 ? [0, 0, 0, 1] : d === 2 ? [0, 1, 1, 1] : [0, 0, 1, 0]; g.beginPath(); g.moveTo(X(x + a[0]), Y(y + a[1])); g.lineTo(X(x + a[2]), Y(y + a[3])); g.stroke(); }
+    }
+    if (st === 2 || st === 3) {
+        g.lineWidth = Math.max(1, k * .09);
+        for (let c = 0; c < N; c++) if (cell[c] === AIR) for (let d = 0; d < 4; d++) { const i = c * 12 + d * 3, v = (f[i] + f[i + 1] + f[i + 2]) / 3 / u; if (v <= 0) continue; const a = clamp(Math.pow(v * 4, .45), .1, 1), cx = X(c % GW + .5), cy = Y((c / GW | 0) + .5); g.strokeStyle = `rgba(226,232,240,${a * .8})`; g.beginPath(); g.moveTo(cx + DX[d] * k * .1, cy + DY[d] * k * .1); g.lineTo(cx + DX[d] * k * .42, cy + DY[d] * k * .42); g.stroke(); }
+    }
+    if (st === 2 && S.sky) { g.fillStyle = C.sky; g.fillRect(ox, oy, GW * k, 3); }
+    if (st === 6) { g.lineWidth = 1.6; for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) if (active[y * TW + x] && worked) { g.fillStyle = 'rgba(34,211,238,.10)'; g.fillRect(X(x * TS), Y(y * TS), TS * k, TS * k); g.strokeStyle = 'rgba(34,211,238,.8)'; g.strokeRect(X(x * TS) + 1, Y(y * TS) + 1, TS * k - 2, TS * k - 2); } }
+    if (st >= 2 && st <= 5) { const x = S.sel % GW, y = S.sel / GW | 0; g.strokeStyle = C.ray; g.lineWidth = 2.2; g.strokeRect(X(x), Y(y), k, k); }
+}
+const trio = (F, i) => `${F[i]} / ${F[i + 1]} / ${F[i + 2]}`;
+function lit(get) { let n = 0, t = 0, s = 0; for (let c = 0; c < N; c++) if (cell[c] === AIR && c >= 11 * GW) { t++; const v = (get(c, 0) + get(c, 1) + get(c, 2)) / 3; s += v; if (v > .002) n++; } return { p: Math.round(100 * n / Math.max(1, t)), m: s / Math.max(1, t) }; }
+function read() {
+    const st = S.stage, rows = [], u = unit(); let t = '';
+    if (st === 1) { let n = 0; for (let i = 0; i < N * 4; i++) if (sunF[i] > .02) n++; t = '직접 닿은 빛'; rows.push(['태양이 닿은 면', n + '개'], ['빛이 있는 공기 칸', '0개']); }
+    if (st >= 2 && st <= 4) { t = '고른 칸에서 나가는 빛 (R / G / B)'; if (cell[S.sel] === AIR) for (let d = 0; d < 4; d++) rows.push([ARROW[d], trio(f, S.sel * 12 + d * 3)]); else rows.push(['블록 칸', '빛을 저장하지 않음']); rows.push(['지난 틱', tick], ['빛이 닿은 동굴 칸', lit((c, q) => val(f, c, q) / u).p + '%']); }
+    if (st === 5) { t = '동굴에 남은 빛'; const q = lit((c, i) => val(f, c, i) / u); rows.push(['고른 칸의 R 합', f[S.sel * 12] + f[S.sel * 12 + 3] + f[S.sel * 12 + 6] + f[S.sel * 12 + 9]], ['동굴 평균 밝기', (q.m * 100).toFixed(2) + '%'], ['빛이 닿은 동굴 칸', q.p + '%'], ['지난 틱', tick]); }
+    if (st === 6) { t = '이번 틱의 작업량'; rows.push(['계산한 칸', worked + ' / ' + N], ['값이 바뀐 칸', changed], ['지난 틱', tick]); }
+    $('read-panel').hidden = !rows.length; $('read-title').textContent = t; $('read').innerHTML = rows.map(r => `<dt>${r[0]}</dt><dd class="num">${r[1]}</dd>`).join('');
+    $('table-panel').hidden = st !== 7;
+    if (st === 7 && ref.n) { const R = (c, i) => ref.sum[c * 3 + i] / ref.n, r = lit(R); const line = (name, get) => { let e = 0, s = 0; for (let c = 11 * GW; c < N; c++) if (cell[c] === AIR) for (let i = 0; i < 3; i++) { e += Math.abs(get(c, i) - R(c, i)); s += R(c, i); } const q = lit(get); return [name, q.p + '%', (q.m * 100).toFixed(1) + '%', s ? Math.round(100 * e / s) + '%' : '-']; };
+        $('tbody').innerHTML = [...cmp.map(q => line(q.name, (c, i) => val(q.f, c, i) / 4096)), ['광선 추적 기준', r.p + '%', (r.m * 100).toFixed(1) + '%', '-']].map(a => '<tr>' + a.map(q => `<td>${q}</td>`).join('') + '</tr>').join(''); }
+}
+let need = true, last = 0;
+function loop(now) {
+    const st = S.stage;
+    if (st >= 2 && st <= 6 && S.play && now - last > 45) { last = now; step(params()); need = true; }
+    if (st === 7) { if (!cmp) { buildCompare(); need = true; } if (ref.n < 320) { for (let i = 0; i < 6; i++) refPass(); need = true; } }
+    if (need) { need = false; draw(); read(); } requestAnimationFrame(loop);
+}
+function labels() { $('v-mix').textContent = Math.round(S.mix / 2.56) + '%'; $('v-bits').textContent = unit(); $('v-sun').textContent = S.sunA + '°'; $('mix').value = S.mix; $('bits').value = S.bits; $('sun').value = S.sunA; $('b-play').textContent = S.play ? '멈추기' : '이어서'; $('b-play').setAttribute('aria-pressed', S.play); }
+function scene() { computeSrc(); cmp = null; need = true; labels(); }
+function stage(n) {
+    const old = S.stage; S.stage = n; const I = INFO[n]; if (n !== 5) S.bits = 12; if (n !== 7) cmp = null;
+    $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f; $('formula').hidden = !I.f; $('hint').textContent = I.hint;
+    $('main-title').textContent = n === 7 ? '같은 동굴, 네 가지 계산' : '동굴 단면'; $('wrap-main').classList.toggle('tall', n === 7);
+    $('legend').innerHTML = I.leg.map(l => `<span><i style="border-color:${C[l[0]]}"></i>${l[1]}</span>`).join('');
+    document.querySelectorAll('[data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(n)); });
+    $('brush').hidden = n === 7; $('brush').children[0].hidden = n === 1 || n === 6;
+    if ((n === 1 || n === 6) && S.brush === 'pick') brush('stone'); else if (n >= 2 && n <= 5 && old !== n) brush('pick');
+    [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === n); b.tabIndex = i + 1 === n ? 0 : -1; }); S.play = true; scene(); resetLight();
+}
+function brush(b) { S.brush = b; for (const e of $('brush').children) e.setAttribute('aria-pressed', e.dataset.b === b); }
+Object.keys(INFO).forEach(n => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = INFO[n].tab; b.onclick = () => stage(+n); $('tabs').append(b); });
+$('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = clamp(S.stage + d, 1, 7); stage(n); $('tabs').children[n - 1].focus(); } });
+for (const b of $('brush').children) b.onclick = () => brush(b.dataset.b);
+$('b-play').onclick = () => { S.play = !S.play; labels(); }; $('b-step').onclick = () => { S.play = false; step(params()); need = true; labels(); }; $('b-reset').onclick = () => { resetLight(); need = true; };
+$('b-map').onclick = () => { makeMap(); dirty.fill(1); scene(); };
+$('mix').oninput = e => { S.mix = +e.target.value; dirty.fill(1); need = true; labels(); };
+$('bits').oninput = e => { S.bits = +e.target.value; scene(); resetLight(); };
+$('sun').oninput = e => { S.sunA = +e.target.value; scene(); };
+for (const [id, k] of [['t-lamp', 'lamp'], ['t-sky', 'sky'], ['t-sun', 'sun']]) $(id).onchange = e => { S[k] = e.target.checked; scene(); };
+$('t-bounce').onchange = e => { S.bounce = e.target.checked; dirty.fill(1); }; $('t-rem').onchange = e => { S.rem = e.target.checked; resetLight(); need = true; }; $('t-cull').onchange = e => { S.cull = e.target.checked; dirty.fill(1); };
+const TYPE = { stone: STONE, red: RED, lamp: LAMP, air: AIR }; let down = false; const cv = $('cv');
+function edit(c, t) { if (cell[c] === t) return; cell[c] = t; dirty[((c / GW | 0) / TS | 0) * TW + ((c % GW) / TS | 0)] = 1; scene(); }
+function touch(e) { if (S.stage === 7) return; const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - view.ox) / view.k), y = Math.floor((e.clientY - r.top - view.oy) / view.k); if (x < 0 || y < 0 || x >= GW || y >= GH) return; const c = y * GW + x; if (S.brush === 'pick') { S.sel = c; need = true; } else edit(c, TYPE[S.brush]); }
+cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); touch(e); }); cv.addEventListener('pointermove', e => { if (down) touch(e); });
+cv.addEventListener('pointerup', () => { down = false; }); cv.addEventListener('pointercancel', () => { down = false; });
+window.addEventListener('resize', () => { need = true; });
+stage(1); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

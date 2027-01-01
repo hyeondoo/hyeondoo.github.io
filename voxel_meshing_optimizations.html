@@ -1,0 +1,1756 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>복셀 메싱 &amp; Global Lattice 최적화 시뮬레이터 (2D Interactive)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background: #070b14; color: #e2e8f0; margin: 0; overflow-x: hidden; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b1120; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        canvas { display: block; touch-action: none; }
+        .panel { background: #0f172a; border: 1px solid #1e293b; border-radius: 0.75rem; }
+        .stage-tab.active {
+            background: #1e293b;
+            color: #38bdf8;
+            border-bottom: 2px solid #38bdf8;
+        }
+        .tool-btn.active {
+            background: #0284c7;
+            color: #ffffff;
+            border-color: #38bdf8;
+            box-shadow: 0 0 10px rgba(2, 132, 199, 0.35);
+        }
+        .submode-btn.active {
+            background: #1e293b;
+            color: #38bdf8;
+            border-color: #38bdf8;
+        }
+        input[type=range] { -webkit-appearance: none; background: transparent; width: 100%; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 13px; width: 13px; border-radius: 50%;
+            background: #38bdf8; cursor: pointer; margin-top: -4.5px;
+            box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; cursor: pointer; background: #334155; border-radius: 2px;
+        }
+
+        /* Pure CSS layout & square canvas container (immune to resize loops) */
+        .app-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            align-items: start;
+            width: 100%;
+            max-width: 1860px;
+            margin: 0 auto;
+            padding: 14px;
+        }
+        @media (min-width: 1024px) {
+            .app-grid {
+                grid-template-columns: 245px minmax(0, 1fr) 360px;
+            }
+        }
+        @media (min-width: 1360px) {
+            .app-grid {
+                grid-template-columns: 260px minmax(0, 1fr) 390px;
+            }
+        }
+        .canvas-outer {
+            width: 100%;
+            max-width: 680px;
+            margin: 0 auto;
+        }
+        #canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 100%;
+            box-sizing: content-box;
+            background: #020617;
+            overflow: hidden;
+        }
+        #main-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .bit-cell {
+            width: 100%;
+            height: 18px;
+            font-size: 10px;
+            line-height: 18px;
+            text-align: center;
+            border-radius: 2px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            user-select: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-sm">
+
+    <!-- Header & Technique Tabs -->
+    <header class="bg-slate-950/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md">
+        <div class="max-w-[1860px] mx-auto px-4 pt-3 pb-0">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-2.5">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center font-mono font-bold text-xs text-slate-950 shadow-lg shadow-sky-500/20">
+                        64b
+                    </div>
+                    <div>
+                        <h1 class="text-sm sm:text-base font-bold text-slate-100 tracking-tight">
+                            복셀 메싱 &amp; Global Lattice 단계별 시각화
+                        </h1>
+                        <p class="text-[11px] text-slate-400">
+                            상단 1~5단계 탭을 순서대로 눌러 같은 블록 그림이 어떻게 단순해지는지 비교해 보세요
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Top Live Counters -->
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">생성 프리미티브:</span>
+                        <span id="top-prims" class="text-sky-400 font-semibold">0</span>
+                    </div>
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">CPU 연산 스텝:</span>
+                        <span id="top-ops" class="text-emerald-400 font-semibold">0</span>
+                    </div>
+                    <div class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                        <span class="text-slate-500">업로드 크기:</span>
+                        <span id="top-bytes" class="text-amber-400 font-semibold">0 B</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5 Tabs -->
+            <nav class="flex overflow-x-auto gap-1 -mb-px" id="stage-tabs">
+                <button data-stage="1" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    1. Naive Meshing (기준)
+                </button>
+                <button data-stage="2" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    2. Bitwise Face Culling (비트 시프트)
+                </button>
+                <button data-stage="3" class="stage-tab active px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-300 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    3. Binary Greedy Meshing (tzcnt 병합)
+                </button>
+                <button data-stage="4" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    4. The Global Lattice (정적 격자 + discard)
+                </button>
+                <button data-stage="5" class="stage-tab px-3.5 py-2 text-xs font-medium rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-900/60 transition whitespace-nowrap">
+                    5. 전체 성능 비교표
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main 3-Column Content -->
+    <main class="app-grid flex-1">
+
+        <!-- Left Sidebar: Presets, Voxel Brush, Algorithm Options -->
+        <aside class="flex flex-col gap-3 min-w-0">
+
+            <!-- Presets -->
+            <section class="panel p-3">
+                <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">테스트 씬 프리셋</h2>
+                <div class="grid grid-cols-1 gap-1.5">
+                    <button onclick="loadPreset('terrain')" class="text-left px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs flex justify-between items-center">
+                        <span>지형과 동굴 단면 (Terrain)</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">추천</span>
+                    </button>
+                    <button onclick="loadPreset('castle')" class="text-left px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">
+                        성벽과 기둥 (큰 직사각형 병합)
+                    </button>
+                    <button onclick="loadPreset('checker')" class="text-left px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">
+                        체커보드 &amp; 노이즈 (최악 케이스)
+                    </button>
+                    <button onclick="loadPreset('solid')" class="text-left px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">
+                        거대 단일 블록 (30×30 → 1 Quad!)
+                    </button>
+                </div>
+            </section>
+
+            <!-- Paint & Inspect Tools -->
+            <section class="panel p-3">
+                <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">캔버스 도구</h2>
+                <div class="grid grid-cols-2 gap-1.5 mb-2.5" id="tool-buttons">
+                    <button data-tool="stone" class="tool-btn active px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-slate-400 shrink-0"></span>돌 (ID 1)
+                    </button>
+                    <button data-tool="grass" class="tool-btn px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-emerald-500 shrink-0"></span>풀 (ID 2)
+                    </button>
+                    <button data-tool="brick" class="tool-btn px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-amber-500 shrink-0"></span>벽돌 (ID 3)
+                    </button>
+                    <button data-tool="crystal" class="tool-btn px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-sky-400 shrink-0"></span>크리스탈 (4)
+                    </button>
+                    <button data-tool="erase" class="tool-btn px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs flex items-center justify-center gap-1">
+                        지우개 (Air)
+                    </button>
+                    <button data-tool="inspect" class="tool-btn px-2 py-1.5 rounded bg-slate-800 border border-slate-700 text-xs flex items-center justify-center gap-1">
+                        행/쿼드 검사
+                    </button>
+                </div>
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">브러시 크기</span>
+                        <span id="val-brush" class="font-mono text-sky-400">2×2</span>
+                    </div>
+                    <input type="range" id="sl-brush" min="1" max="6" step="1" value="2">
+                </div>
+                <button id="btn-clear" class="mt-2.5 w-full px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300">
+                    전체 비우기
+                </button>
+            </section>
+
+            <!-- Core Optimization Options -->
+            <section class="panel p-3 flex flex-col gap-2 text-xs" id="options-panel">
+                <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">현재 그림 옵션</h2>
+
+                <!-- Submode for Stage 3 -->
+                <div class="bg-slate-950 border border-slate-800 rounded-lg p-2" id="opt-greedy-target">
+                    <div class="text-[11px] text-slate-400 mb-1.5">병합 방식 선택</div>
+                    <div class="grid grid-cols-2 gap-1" id="greedy-target-btns">
+                        <button data-target="quads" class="submode-btn active px-2 py-1 rounded border border-slate-700 text-[11px] font-medium">
+                            2D 면적 Quad
+                        </button>
+                        <button data-target="faces" class="submode-btn px-2 py-1 rounded border border-slate-700 text-[11px] font-medium">
+                            외곽 노출 Edge
+                        </button>
+                    </div>
+                </div>
+
+                <label class="flex items-center justify-between cursor-pointer py-0.5" id="opt-padding">
+                    <span class="text-slate-200">바깥 1칸 이웃 패딩 표시</span>
+                    <input type="checkbox" id="tg-padding" checked class="accent-sky-500 w-4 h-4">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer py-0.5" id="opt-permat">
+                    <span class="text-emerald-300">같은 색(재질)끼리만 병합</span>
+                    <input type="checkbox" id="tg-permat" checked class="accent-emerald-500 w-4 h-4">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer py-0.5" id="opt-labels">
+                    <span class="text-slate-300">합쳐진 크기(W×H) 글자 표시</span>
+                    <input type="checkbox" id="tg-labels" class="accent-slate-500 w-4 h-4">
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer py-0.5" id="opt-frustum">
+                    <span class="text-amber-300">카메라 시야각(부채꼴) 밖 제외</span>
+                    <input type="checkbox" id="tg-frustum" checked class="accent-amber-500 w-4 h-4">
+                </label>
+            </section>
+
+            <!-- Step-by-Step Binary Greedy Animator -->
+            <section class="panel p-3 flex flex-col gap-2" id="anim-panel">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-semibold text-sky-300 uppercase tracking-wider">병합 과정 한 단계씩 보기</h2>
+                    <span id="anim-step-badge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">전체 완료</span>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    왼쪽 열부터 세로 길이를 먼저 잡고, 오른쪽 열로 넓혀가는 순서를 하나씩 그립니다.
+                </p>
+                <div class="grid grid-cols-3 gap-1">
+                    <button id="btn-anim-play" class="px-2 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">▶ 재생</button>
+                    <button id="btn-anim-step" class="px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">+1 단계</button>
+                    <button id="btn-anim-all" class="px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300">전체 보기</button>
+                </div>
+            </section>
+        </aside>
+
+        <!-- Center: Interactive 32x32 2D Canvas -->
+        <section class="flex flex-col gap-2.5 min-w-0 w-full">
+            <div class="canvas-outer">
+                <div id="canvas-wrap" class="panel">
+                    <canvas id="main-canvas"></canvas>
+                    <div id="canvas-overlay-hint" class="absolute top-2.5 left-2.5 pointer-events-none px-2.5 py-1 rounded bg-slate-950/85 border border-slate-800 text-[11px] text-slate-300 backdrop-blur-sm" style="z-index:2;">
+                        마우스로 복셀을 그리거나 행을 호버해 32비트 레지스터 연산을 확인하세요
+                    </div>
+                </div>
+
+                <!-- Legend Bar -->
+                <div class="mt-2.5 panel px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <div class="flex flex-wrap items-center gap-3" id="legend-items">
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-sky-400 bg-sky-400/20"></span>병합된 Greedy Quad</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border border-dashed border-amber-400/70"></span>선택된 32-bit 행(Row)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-slate-900 border border-slate-700"></span>1px 이웃 청크 패딩</span>
+                    </div>
+                    <span class="font-mono text-[10px] text-slate-500">32×32 칸 (안쪽 30×30 + 테두리 패딩 1칸)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: Stage Visual Guide + Relevant Stage Panel ONLY -->
+        <aside class="flex flex-col gap-3 min-w-0">
+
+            <!-- Current Stage Visual Explanation Card -->
+            <section class="panel p-3.5 border-sky-500/30">
+                <div class="flex items-center gap-2 mb-2">
+                    <span id="stage-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 font-mono">STAGE 3</span>
+                    <h2 id="stage-title" class="text-sm font-bold text-slate-100">Binary Greedy Meshing</h2>
+                </div>
+                <div id="stage-desc" class="text-xs text-slate-300 leading-relaxed space-y-2"></div>
+                <div id="stage-formula" class="mt-2.5 font-mono text-[11px] bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-emerald-300 overflow-x-auto whitespace-pre"></div>
+            </section>
+
+            <!-- Live 32-bit Register Bitwise Inspector (Shown ONLY in Stage 2) -->
+            <section class="panel p-3.5" id="bitwise-panel">
+                <div class="flex items-center justify-between mb-1.5">
+                    <h2 class="text-xs font-bold text-slate-200">선택된 가로줄(노란 점선)의 32칸 비트 비교</h2>
+                    <span id="inspected-row-label" class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Row Y = 16</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mb-2.5">
+                    아래 32칸은 캔버스의 왼쪽 끝(<code class="text-slate-300">X=0</code>)부터 오른쪽 끝(<code class="text-slate-300">X=31</code>) 칸과 똑같은 위치입니다.
+                </p>
+
+                <div class="space-y-2">
+                    <div>
+                        <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-0.5">
+                            <span>① 원본 줄: 블록 있으면 1, 빈 칸이면 0</span>
+                            <span id="hex-raw" class="text-slate-300">0x00000000</span>
+                        </div>
+                        <div id="bits-raw" class="grid gap-px" style="grid-template-columns: repeat(32, minmax(0, 1fr));"></div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-0.5">
+                            <span>② 오른쪽으로 1칸 민 뒤 반전: 내 오른쪽이 빈 칸이면 1</span>
+                            <span id="hex-shift" class="text-slate-400">0xFFFFFFFF</span>
+                        </div>
+                        <div id="bits-shift" class="grid gap-px" style="grid-template-columns: repeat(32, minmax(0, 1fr));"></div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[10px] font-mono text-emerald-300 mb-0.5">
+                            <span>③ ①과 ②가 둘 다 1인 곳 → 오른쪽 초록 선분이 생기는 칸</span>
+                            <span id="hex-cull-r" class="text-emerald-400">0x00000000</span>
+                        </div>
+                        <div id="bits-cull-r" class="grid gap-px" style="grid-template-columns: repeat(32, minmax(0, 1fr));"></div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[10px] font-mono text-sky-300 mb-0.5">
+                            <span>④ 반대로 왼쪽이 빈 칸인 곳 → 왼쪽 초록 선분이 생기는 칸</span>
+                            <span id="hex-cull-l" class="text-sky-400">0x00000000</span>
+                        </div>
+                        <div id="bits-cull-l" class="grid gap-px" style="grid-template-columns: repeat(32, minmax(0, 1fr));"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Stage-Specific Data Panel (Stage 1 waste / Stage 3 packing / Stage 4 shader stats) -->
+            <section class="panel p-3.5" id="packing-panel">
+                <div class="flex items-center justify-between mb-1.5">
+                    <h2 class="text-xs font-bold text-slate-200" id="detail-panel-title">데이터 요약</h2>
+                    <span id="detail-panel-badge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">uint32</span>
+                </div>
+                <div id="detail-panel-body" class="text-[11px] text-slate-300 space-y-2"></div>
+            </section>
+
+            <!-- Live 5-Technique Benchmark Bars (Shown ONLY in Stage 5) -->
+            <section class="panel p-3.5" id="bench-panel">
+                <h2 class="text-xs font-bold text-slate-200 mb-2">현재 그림의 단계별 도형 수 &amp; CPU 연산량</h2>
+                <div id="bench-bars" class="space-y-2 text-[11px] font-mono"></div>
+            </section>
+        </aside>
+    </main>
+
+    <script>
+    (() => {
+        'use strict';
+
+        /**
+         * =====================================================================
+         * 1. Grid & Material Constants (32x32 = native JS 32-bit unsigned word!)
+         * In 3D C++/Rust engines (Davis Morley's talk), this is 64x64x64 using uint64_t
+         * (62^3 usable inner chunk + 1-voxel neighbor padding on both sides).
+         * =====================================================================
+         */
+        const N = 32; // 32x32 grid -> 1 row/col = 1 uint32!
+
+        const MAT_AIR = 0, MAT_STONE = 1, MAT_GRASS = 2, MAT_BRICK = 3, MAT_CRYSTAL = 4;
+        const MATERIALS = [
+            { id: 0, name: 'Air',     fill: 'transparent', stroke: 'transparent', hex: '#000000' },
+            { id: 1, name: 'Stone',   fill: '#64748b',     stroke: '#94a3b8',     hex: '#64748b' },
+            { id: 2, name: 'Grass',   fill: '#10b981',     stroke: '#34d399',     hex: '#10b981' },
+            { id: 3, name: 'Brick',   fill: '#f59e0b',     stroke: '#fbbf24',     hex: '#f59e0b' },
+            { id: 4, name: 'Crystal', fill: '#38bdf8',     stroke: '#7dd3fc',     hex: '#38bdf8' }
+        ];
+
+        const QUAD_PALETTE = [
+            'rgba(56, 189, 248, 0.34)',
+            'rgba(52, 211, 153, 0.34)',
+            'rgba(251, 191, 36, 0.34)',
+            'rgba(192, 132, 252, 0.34)',
+            'rgba(244, 114, 182, 0.34)',
+            'rgba(96, 165, 250, 0.34)'
+        ];
+        const QUAD_BORDER = [
+            '#38bdf8', '#34d399', '#fbbf24', '#c084fc', '#f472b6', '#60a5fa'
+        ];
+
+        const STAGE_DOCS = {
+            1: {
+                badge: '1단계 · 그림 읽기',
+                title: 'Naive Meshing — 모든 칸마다 도형 생성',
+                html: `
+                    <p><strong class="text-rose-400">■ 빨간 네모 + 대각선</strong>: 블록이 있는 칸마다 무조건 사각형 1개(삼각형 2개)와 4방향 변을 전부 그린 상태입니다.</p>
+                    <p><strong class="text-slate-100">핵심 문제</strong>: 블록끼리 맞닿아 <strong>벽 안쪽에 갇힌 빨간 변들</strong>은 화면에 절대 보이지 않는데도 모두 도형으로 만들어집니다.</p>
+                    <p class="text-slate-400"><strong>파란 점선 테두리</strong>: 실제 그리는 영역(30×30)이며, 점선 바깥 1칸은 이웃 청크와 맞닿았는지 확인하기 위한 패딩 칸입니다.</p>
+                `,
+                formula: '블록 1칸 = 무조건 4개 변 생성\n→ 벽 내부에 맞닿은 변까지 전부 중복 생성됨'
+            },
+            2: {
+                badge: '2단계 · 그림 읽기',
+                title: 'Bitwise Face Culling — 안쪽 변 한 번에 지우기',
+                html: `
+                    <p><strong class="text-emerald-400">┃ 초록 실선 + 눈금</strong>: 블록 오른쪽(+X) 또는 왼쪽(-X)이 <strong>빈 칸(공기)</strong>이라 바깥으로 드러난 세로 면입니다.</p>
+                    <p><strong class="text-sky-400">━ 하늘색 실선 + 눈금</strong>: 블록 위(-Y) 또는 아래(+Y)가 빈 칸이라 드러난 가로 면입니다. (벽 안쪽의 빨간 선들은 모두 제거됨)</p>
+                    <p><strong class="text-amber-300">┄ 노란 점선 가로줄</strong>: 지금 마우스가 가리키는 줄입니다. 한 칸씩 검사하지 않고, <strong>32칸 전체를 오른쪽/왼쪽으로 1칸 밀어 겹쳐보는 것만으로</strong> 아래 비트표처럼 노출된 면 위치만 <code class="text-emerald-300">1</code>로 남습니다.</p>
+                `,
+                formula: '오른쪽 노출 면 = 내 줄 & ~(내 줄 >>> 1)\n왼쪽 노출 면   = 내 줄 & ~(내 줄 <<  1)'
+            },
+            3: {
+                badge: '3단계 · 그림 읽기',
+                title: 'Binary Greedy Meshing — 연속 구간 합치기',
+                htmlQuads: `
+                    <p><strong class="text-sky-300">■ 큰 컬러 사각형 (W×H)</strong>: 같은 색으로 붙어 있는 작은 칸들을 <strong>하나의 큰 직사각형(삼각형 2개)</strong>으로 합친 결과입니다.</p>
+                    <p><strong>합쳐지는 순서</strong> (<code class="text-sky-300">+1 단계</code> 버튼을 눌러 확인):</p>
+                    <ol class="list-decimal pl-4 space-y-1 text-slate-300">
+                        <li>왼쪽 열부터 아래로 보며 <strong>빈 칸(0)을 한 번에 건너뛰어(<code class="text-sky-300">tzcnt</code>)</strong> 첫 블록을 찾습니다.</li>
+                        <li>아래로 끊기지 않고 이어진 <strong>세로 길이(H)</strong>를 한 번에 잡습니다.</li>
+                        <li>오른쪽 옆 열들의 같은 높이 구간도 꽉 차 있는지 비교해 막힐 때까지 <strong>가로(W)로 넓힙니다</strong> (<strong class="text-white">흰색 테두리</strong>가 방금 합쳐진 사각형).</li>
+                    </ol>
+                `,
+                htmlFaces: `
+                    <p><strong class="text-sky-300">┣━━━┫ 양끝 흰 눈금이 달린 긴 선분</strong>: 2단계에서 조각나 있던 외곽 면들을 끊기지 않는 <strong>하나의 긴 면</strong>으로 합친 결과입니다.</p>
+                    <p><strong>합쳐지는 순서</strong> (<code class="text-sky-300">+1 단계</code> 버튼을 눌러 확인):</p>
+                    <ol class="list-decimal pl-4 space-y-1 text-slate-300">
+                        <li>2단계에서 구한 노출 면 비트줄에서 <strong>빈 구간(0)을 한 번에 건너뛰어(<code class="text-sky-300">tzcnt</code>)</strong> 첫 면을 찾습니다.</li>
+                        <li>옆으로 끊기지 않고 이어진 <code class="text-emerald-300">1</code>의 길이를 한 번에 재서 <strong>양끝 흰 눈금 사이의 단일 선분</strong>으로 묶습니다.</li>
+                    </ol>
+                `,
+                formula: '1) 시작점 = tzcnt(열)         // 빈 칸 점프\n2) 세로H  = tzcnt(~(열 >>> 시작점)) // 연속 길이\n3) 옆 열과 같은 구간이 1이면 가로W 확장'
+            },
+            4: {
+                badge: '4단계 · 그림 읽기',
+                title: 'The Global Lattice — 고정 격자선 + 픽셀 버리기',
+                html: `
+                    <p>블록이 바뀔 때마다 사각형을 새로 계산하지 않고, <strong>월드에 격자선(평면)을 미리 고정</strong>해 두는 방식입니다.</p>
+                    <ul class="list-disc pl-4 space-y-1 text-slate-300">
+                        <li><strong class="text-amber-300">● 노란 원 &amp; 하늘색 점</strong>: 카메라 위치와 시선입니다 (드래그해 이동·회전 가능).</li>
+                        <li><strong class="text-sky-300/80">┆ 흐린 세로/가로 점선</strong>: 카메라 시야에 들어온 <strong>고정 격자선</strong> 중, 양옆이 둘 다 공기이거나 둘 다 벽 내부라서 GPU가 <strong>화면에 안 그리고 버린(<code class="text-rose-400">discard</code>) 투명 구간</strong>입니다.</li>
+                        <li><strong class="text-emerald-400">┃ 굵고 밝은 실선 + 눈금</strong>: 고정 격자선 위에서 <strong>&ldquo;카메라 쪽 = 공기, 반대쪽 = 블록&rdquo;</strong>인 곳만 살아남아 실제 그려진 표면입니다.</li>
+                    </ul>
+                `,
+                formula: '카메라 쪽 칸 == 공기 && 반대쪽 칸 == 블록 → 그리기(Kept)\n그 외 모든 고정 격자선 구간              → 버리기(discard)'
+            },
+            5: {
+                badge: '5단계 · 그래프 읽기',
+                title: '현재 그림의 단계별 비교',
+                html: `
+                    <p>왼쪽 캔버스에 그려진 똑같은 블록 모양을 처리할 때 각 방식의 비용을 막대 두 줄로 비교합니다.</p>
+                    <ul class="list-disc pl-4 space-y-1 text-slate-300">
+                        <li><strong>위쪽 컬러 막대 (도형 수)</strong>: 화면을 그리기 위해 만들어지는 선분/사각형 개수입니다. 짧을수록 GPU가 그릴 도형이 적습니다.</li>
+                        <li><strong>아래쪽 회색 막대 (CPU 연산)</strong>: 블록 모양이 바뀔 때 도형을 다시 계산하는 횟수입니다. 4단계(Global Lattice)는 고정 격자선을 그대로 쓰므로 <strong>항상 0</strong>입니다.</li>
+                    </ul>
+                `,
+                formula: '3단계 Binary Greedy : 도형 수 최소 + 빠른 재계산\n4단계 Global Lattice: 재계산 0회 (단, 점선 구간의 discard 비용 발생)'
+            }
+        };
+
+        // Voxel storage: 32x32 material IDs
+        const voxels = new Uint8Array(N * N);
+
+        // App state
+        const state = {
+            stage: 3,               // 1..5
+            tool: 'stone',
+            brushSize: 2,
+            usePadding: true,       // true: 30x30 inner [1..30] + 1px border padding
+            perMaterial: true,      // true: separate bitmask per material; false: pure binary mask + type lookup
+            greedyTarget: 'quads',  // 'quads' (2D area quads) | 'faces' (1D boundary edges)
+            useFrustum: true,
+            showLabels: false,
+            inspectedRow: 18,
+            hoveredQuadIdx: -1,
+            // Stage 3 step animation
+            animLimit: Infinity,
+            animTimer: null,
+            // Stage 4 draggable 2D camera (in grid coordinates 0..32)
+            cam: { x: 8.5, y: 7.5, dirX: 0.75, dirY: 0.66, fovDeg: 95 },
+            draggingCam: false,
+            draggingAim: false,
+            painting: false
+        };
+
+        const mainCanvas = document.getElementById('main-canvas');
+        const ctx = mainCanvas.getContext('2d');
+
+        /**
+         * =====================================================================
+         * 2. Hardware Bitwise Intrinsics Emulation (32-bit unsigned)
+         * =====================================================================
+         */
+        // Count Trailing Zeros (ctz32 / tzcnt): exact O(1) via Math.clz32
+        function ctz32(x) {
+            x = x >>> 0;
+            if (x === 0) return 32;
+            return 31 - Math.clz32((x & -x) >>> 0);
+        }
+
+        function popcnt32(x) {
+            x = x >>> 0;
+            x = x - ((x >>> 1) & 0x55555555);
+            x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+            return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24;
+        }
+
+        // Safe bit-run mask ((1 << len) - 1) << start without 32-bit shift overflow!
+        function makeRunMask(start, len) {
+            if (len <= 0) return 0;
+            const ones = len >= 32 ? 0xFFFFFFFF : ((1 << len) - 1);
+            return (ones << start) >>> 0;
+        }
+
+        function toHex32(x) {
+            return '0x' + (x >>> 0).toString(16).toUpperCase().padStart(8, '0');
+        }
+
+        // Pack a greedy quad into a single 32-bit integer (uint32 = 4 bytes!)
+        // Layout: [x: 6b][y: 6b][w-1: 6b][h-1: 6b][normal: 3b][matId: 5b] = 32 bits!
+        function packQuad32(x, y, w, h, normalDir, matId) {
+            return (
+                ((x & 0x3F)) |
+                ((y & 0x3F) << 6) |
+                (((w - 1) & 0x3F) << 12) |
+                (((h - 1) & 0x3F) << 18) |
+                ((normalDir & 0x7) << 24) |
+                ((matId & 0x1F) << 27)
+            ) >>> 0;
+        }
+
+        function getVoxel(x, y) {
+            if (x < 0 || x >= N || y < 0 || y >= N) return MAT_AIR;
+            return voxels[y * N + x];
+        }
+        function setVoxel(x, y, m) {
+            if (x < 0 || x >= N || y < 0 || y >= N) return;
+            voxels[y * N + x] = m;
+        }
+
+        // Build 32-bit row masks & column masks
+        function buildOccupancyMasks(filterMat) {
+            const rowMasks = new Uint32Array(N);
+            const colMasks = new Uint32Array(N);
+            for (let y = 0; y < N; y++) {
+                let rm = 0;
+                for (let x = 0; x < N; x++) {
+                    const m = voxels[y * N + x];
+                    const hit = filterMat === 0 ? (m !== MAT_AIR) : (m === filterMat);
+                    if (hit) {
+                        rm = (rm | (1 << x)) >>> 0;
+                        colMasks[x] = (colMasks[x] | (1 << y)) >>> 0;
+                    }
+                }
+                rowMasks[y] = rm;
+            }
+            return { rowMasks, colMasks };
+        }
+
+        // Inner chunk mask: when padding is ON, playable/meshed inner region is [1..30] (bits 1..30 = 0x7FFFFFFE)
+        function innerMask() {
+            return state.usePadding ? 0x7FFFFFFE : 0xFFFFFFFF;
+        }
+
+        /**
+         * =====================================================================
+         * 3. All 4 Voxel Optimization Pipelines (Live Computed for Comparison!)
+         * =====================================================================
+         */
+
+        // --- Pipeline 1: Naive Voxel Meshing ---
+        function computeNaive() {
+            const lo = state.usePadding ? 1 : 0;
+            const hi = state.usePadding ? N - 1 : N;
+            const quads = [];
+            let edges = 0;
+            let ops = 0;
+
+            for (let y = lo; y < hi; y++) {
+                for (let x = lo; x < hi; x++) {
+                    ops++; // per-voxel check
+                    const m = voxels[y * N + x];
+                    if (m !== MAT_AIR) {
+                        ops += 4; // 4 face emissions
+                        quads.push({ x, y, w: 1, h: 1, mat: m, packed: packQuad32(x, y, 1, 1, 0, m) });
+                        edges += 4;
+                    }
+                }
+            }
+            // Unpacked naive vertex buffer: 4 vertices * 16 bytes = 64 bytes per quad (or 4 edges * 16B)
+            return { quads, edges, ops, uploadBytes: quads.length * 64 };
+        }
+
+        // --- Pipeline 2: Bitwise Hidden Face Culling ---
+        function computeBitwiseFaceCull() {
+            const { rowMasks, colMasks } = buildOccupancyMasks(0);
+            const iMask = innerMask();
+            const lo = state.usePadding ? 1 : 0;
+            const hi = state.usePadding ? N - 1 : N;
+
+            // Exposed face masks per row/col computed via SINGLE bit-shifts!
+            const rightFaces = new Uint32Array(N); // +X
+            const leftFaces  = new Uint32Array(N); // -X
+            const downFaces  = new Uint32Array(N); // +Y
+            const upFaces    = new Uint32Array(N); // -Y
+
+            let ops = 0;
+            let faceCount = 0;
+            const segments = []; // individual 1-unit exposed faces
+
+            for (let y = lo; y < hi; y++) {
+                const rm = rowMasks[y];
+                const rf = (rm & ~(rm >>> 1) & iMask) >>> 0;
+                const lf = (rm & ~(rm << 1)  & iMask) >>> 0;
+                rightFaces[y] = rf;
+                leftFaces[y]  = lf;
+                ops += 2; // 2 bitwise shift-and-mask ops for entire 32-voxel row!
+
+                // Extract bits via ctz32 for rendering
+                let tmp = rf;
+                while (tmp !== 0) {
+                    const x = ctz32(tmp);
+                    segments.push({ x: x + 1, y, len: 1, dir: '+X', mat: voxels[y * N + x] });
+                    faceCount++;
+                    tmp = (tmp & (tmp - 1)) >>> 0;
+                }
+                tmp = lf;
+                while (tmp !== 0) {
+                    const x = ctz32(tmp);
+                    segments.push({ x, y, len: 1, dir: '-X', mat: voxels[y * N + x] });
+                    faceCount++;
+                    tmp = (tmp & (tmp - 1)) >>> 0;
+                }
+            }
+
+            for (let x = lo; x < hi; x++) {
+                const cm = colMasks[x];
+                const df = (cm & ~(cm >>> 1) & iMask) >>> 0;
+                const uf = (cm & ~(cm << 1)  & iMask) >>> 0;
+                downFaces[x] = df;
+                upFaces[x]   = uf;
+                ops += 2;
+
+                let tmp = df;
+                while (tmp !== 0) {
+                    const y = ctz32(tmp);
+                    segments.push({ x, y: y + 1, len: 1, dir: '+Y', mat: voxels[y * N + x] });
+                    faceCount++;
+                    tmp = (tmp & (tmp - 1)) >>> 0;
+                }
+                tmp = uf;
+                while (tmp !== 0) {
+                    const y = ctz32(tmp);
+                    segments.push({ x, y, len: 1, dir: '-Y', mat: voxels[y * N + x] });
+                    faceCount++;
+                    tmp = (tmp & (tmp - 1)) >>> 0;
+                }
+            }
+
+            return {
+                rowMasks, colMasks, rightFaces, leftFaces, downFaces, upFaces,
+                segments, faceCount, ops, uploadBytes: faceCount * 16
+            };
+        }
+
+        // --- Pipeline 3: Binary Greedy Meshing (tzcnt + bitwise runMask expansion) ---
+        function computeBinaryGreedy(cullData) {
+            const iMask = innerMask();
+            const lo = state.usePadding ? 1 : 0;
+            const hi = state.usePadding ? N - 1 : N;
+            const matList = state.perMaterial ? [1, 2, 3, 4] : [0];
+
+            // Standard loop-based greedy op estimate (for comparison)
+            let standardLoopOps = 0;
+            for (let y = lo; y < hi; y++) for (let x = lo; x < hi; x++) {
+                standardLoopOps += voxels[y * N + x] !== MAT_AIR ? 5 : 1;
+            }
+
+            // 3A. 2D Volume Quads (exact 2D slice of 3D Greedy Face Plane!)
+            const quads = [];
+            const animSteps = []; // records tzcnt scan & horizontal bitwise expansion steps
+            let bitOpsQuads = 0;
+
+            for (const mFilter of matList) {
+                const { colMasks } = buildOccupancyMasks(mFilter);
+                const cols = new Uint32Array(N);
+                for (let x = lo; x < hi; x++) cols[x] = (colMasks[x] & iMask) >>> 0;
+
+                for (let x = lo; x < hi; x++) {
+                    bitOpsQuads++; // check col[x] !== 0
+                    while (cols[x] !== 0) {
+                        // 1. tzcnt jumps directly over empty air bits!
+                        const y = ctz32(cols[x]);
+                        // 2. tzcnt on inverted shifted mask finds contiguous run height in O(1)!
+                        const shifted = cols[x] >>> y;
+                        const maxH = hi - y;
+                        const h = Math.min(maxH, ctz32(~shifted));
+                        const runMask = makeRunMask(y, h);
+
+                        // Clear consumed bits in current column
+                        cols[x] = (cols[x] & ~runMask) >>> 0;
+                        bitOpsQuads += 3;
+
+                        // 3. Expand width across subsequent columns via SINGLE bitwise AND!
+                        let w = 1;
+                        while (x + w < hi && ((cols[x + w] & runMask) >>> 0) === runMask) {
+                            cols[x + w] = (cols[x + w] & ~runMask) >>> 0;
+                            w++;
+                            bitOpsQuads++;
+                        }
+                        bitOpsQuads++; // terminating check
+
+                        const repMat = mFilter === 0 ? voxels[y * N + x] : mFilter;
+                        const q = {
+                            x, y, w, h, mat: repMat, runMask,
+                            packed: packQuad32(x, y, w, h, 0, repMat)
+                        };
+                        quads.push(q);
+                        animSteps.push(q);
+                    }
+                }
+            }
+
+            // 3B. 1D Boundary Exposed Face Merging (Bitwise Face Culling -> tzcnt Run Merging)
+            const mergedEdges = [];
+            let bitOpsEdges = 0;
+
+            for (const mFilter of matList) {
+                // Note: against ANY solid voxel (global occupancy), hidden interior faces are culled,
+                // then grouped by material if perMaterial is ON!
+                const allOcc = cullData;
+                const matOcc = mFilter === 0 ? allOcc : buildOccupancyMasks(mFilter);
+
+                // Vertical edges (+X and -X) lie along columns! Build column masks of exposed faces:
+                const colRF = new Uint32Array(N);
+                const colLF = new Uint32Array(N);
+                for (let y = lo; y < hi; y++) {
+                    // Exposed to air in global occupancy, AND belongs to mFilter
+                    const rf = (matOcc.rowMasks[y] & ~(allOcc.rowMasks[y] >>> 1) & iMask) >>> 0;
+                    const lf = (matOcc.rowMasks[y] & ~(allOcc.rowMasks[y] << 1)  & iMask) >>> 0;
+                    bitOpsEdges += 2;
+                    let t = rf;
+                    while (t !== 0) { const x = ctz32(t); colRF[x] |= (1 << y); t &= (t - 1); }
+                    t = lf;
+                    while (t !== 0) { const x = ctz32(t); colLF[x] |= (1 << y); t &= (t - 1); }
+                }
+
+                for (let x = lo; x < hi; x++) {
+                    let m = colRF[x] >>> 0;
+                    while (m !== 0) {
+                        const y = ctz32(m);
+                        const len = Math.min(hi - y, ctz32(~(m >>> y)));
+                        m = (m & ~makeRunMask(y, len)) >>> 0;
+                        bitOpsEdges += 2;
+                        const mat = mFilter === 0 ? voxels[y * N + x] : mFilter;
+                        mergedEdges.push({ x: x + 1, y, len, dir: '+X', mat, packed: packQuad32(x + 1, y, 1, len, 1, mat) });
+                    }
+                    m = colLF[x] >>> 0;
+                    while (m !== 0) {
+                        const y = ctz32(m);
+                        const len = Math.min(hi - y, ctz32(~(m >>> y)));
+                        m = (m & ~makeRunMask(y, len)) >>> 0;
+                        bitOpsEdges += 2;
+                        const mat = mFilter === 0 ? voxels[y * N + x] : mFilter;
+                        mergedEdges.push({ x, y, len, dir: '-X', mat, packed: packQuad32(x, y, 1, len, 2, mat) });
+                    }
+                }
+
+                // Horizontal edges (+Y and -Y) lie along rows!
+                const rowDF = new Uint32Array(N);
+                const rowUF = new Uint32Array(N);
+                for (let x = lo; x < hi; x++) {
+                    const df = (matOcc.colMasks[x] & ~(allOcc.colMasks[x] >>> 1) & iMask) >>> 0;
+                    const uf = (matOcc.colMasks[x] & ~(allOcc.colMasks[x] << 1)  & iMask) >>> 0;
+                    bitOpsEdges += 2;
+                    let t = df;
+                    while (t !== 0) { const y = ctz32(t); rowDF[y] |= (1 << x); t &= (t - 1); }
+                    t = uf;
+                    while (t !== 0) { const y = ctz32(t); rowUF[y] |= (1 << x); t &= (t - 1); }
+                }
+
+                for (let y = lo; y < hi; y++) {
+                    let m = rowDF[y] >>> 0;
+                    while (m !== 0) {
+                        const x = ctz32(m);
+                        const len = Math.min(hi - x, ctz32(~(m >>> x)));
+                        m = (m & ~makeRunMask(x, len)) >>> 0;
+                        bitOpsEdges += 2;
+                        const mat = mFilter === 0 ? voxels[y * N + x] : mFilter;
+                        mergedEdges.push({ x, y: y + 1, len, dir: '+Y', mat, packed: packQuad32(x, y + 1, len, 1, 3, mat) });
+                    }
+                    m = rowUF[y] >>> 0;
+                    while (m !== 0) {
+                        const x = ctz32(m);
+                        const len = Math.min(hi - x, ctz32(~(m >>> x)));
+                        m = (m & ~makeRunMask(x, len)) >>> 0;
+                        bitOpsEdges += 2;
+                        const mat = mFilter === 0 ? voxels[y * N + x] : mFilter;
+                        mergedEdges.push({ x, y, len, dir: '-Y', mat, packed: packQuad32(x, y, len, 1, 4, mat) });
+                    }
+                }
+            }
+
+            // 4 bytes (single uint32!) per packed quad/edge!
+            return {
+                quads,
+                animSteps,
+                mergedEdges,
+                bitOpsQuads,
+                bitOpsEdges,
+                standardLoopOps,
+                uploadBytesQuads: quads.length * 4,
+                uploadBytesEdges: mergedEdges.length * 4
+            };
+        }
+
+        // --- Pipeline 4: The Global Lattice (Zero CPU Remesh + GPU Fragment discard) ---
+        function computeGlobalLattice() {
+            const lo = state.usePadding ? 1 : 0;
+            const hi = state.usePadding ? N - 1 : N;
+            const cam = state.cam;
+            const cosHalfFov = Math.cos((cam.fovDeg * 0.5) * Math.PI / 180);
+
+            function inFrustum(px, py) {
+                if (!state.useFrustum) return true;
+                const dx = px - cam.x, dy = py - cam.y;
+                const len = Math.hypot(dx, dy);
+                if (len < 0.8) return true;
+                return (dx / len) * cam.dirX + (dy / len) * cam.dirY >= cosHalfFov;
+            }
+
+            const totalStaticPlanes = (hi - lo + 1) * 2; // vertical + horizontal grid lines
+            const activePlanes = [];
+            const keptFragments = [];
+            let testedFragments = 0;
+            let discardedFragments = 0;
+
+            // Vertical static lattice planes X = k (k = lo .. hi)
+            for (let k = lo; k <= hi; k++) {
+                // Camera-side plane selection: if cam.x < k, camera only sees -X faces on plane k!
+                // If cam.x > k, camera only sees +X faces on plane k! (50% directional planes instantly skipped!)
+                const lookFromLeft = cam.x < k;
+                let planeHasFrustum = false;
+
+                for (let y = lo; y < hi; y++) {
+                    if (!inFrustum(k, y + 0.5)) continue;
+                    planeHasFrustum = true;
+                    testedFragments++;
+
+                    const leftMat  = (k - 1 >= lo) ? voxels[y * N + (k - 1)] : (state.usePadding ? voxels[y * N + (k - 1)] : MAT_AIR);
+                    const rightMat = (k < hi)      ? voxels[y * N + k]       : (state.usePadding ? voxels[y * N + k]       : MAT_AIR);
+
+                    // Shader check: front voxel must be AIR, back voxel must be SOLID!
+                    if (lookFromLeft) {
+                        if (leftMat === MAT_AIR && rightMat !== MAT_AIR) {
+                            keptFragments.push({ x: k, y, len: 1, dir: '-X', mat: rightMat });
+                        } else {
+                            discardedFragments++;
+                        }
+                    } else {
+                        if (rightMat === MAT_AIR && leftMat !== MAT_AIR) {
+                            keptFragments.push({ x: k, y, len: 1, dir: '+X', mat: leftMat });
+                        } else {
+                            discardedFragments++;
+                        }
+                    }
+                }
+                if (planeHasFrustum) activePlanes.push({ axis: 'V', pos: k, dir: lookFromLeft ? '-X' : '+X' });
+            }
+
+            // Horizontal static lattice planes Y = k (k = lo .. hi)
+            for (let k = lo; k <= hi; k++) {
+                const lookFromTop = cam.y < k;
+                let planeHasFrustum = false;
+
+                for (let x = lo; x < hi; x++) {
+                    if (!inFrustum(x + 0.5, k)) continue;
+                    planeHasFrustum = true;
+                    testedFragments++;
+
+                    const topMat = (k - 1 >= lo) ? voxels[(k - 1) * N + x] : (state.usePadding ? voxels[(k - 1) * N + x] : MAT_AIR);
+                    const botMat = (k < hi)      ? voxels[k * N + x]       : (state.usePadding ? voxels[k * N + x]       : MAT_AIR);
+
+                    if (lookFromTop) {
+                        if (topMat === MAT_AIR && botMat !== MAT_AIR) {
+                            keptFragments.push({ x, y: k, len: 1, dir: '-Y', mat: botMat });
+                        } else {
+                            discardedFragments++;
+                        }
+                    } else {
+                        if (botMat === MAT_AIR && topMat !== MAT_AIR) {
+                            keptFragments.push({ x, y: k, len: 1, dir: '+Y', mat: topMat });
+                        } else {
+                            discardedFragments++;
+                        }
+                    }
+                }
+                if (planeHasFrustum) activePlanes.push({ axis: 'H', pos: k, dir: lookFromTop ? '-Y' : '+Y' });
+            }
+
+            return {
+                totalStaticPlanes,
+                activePlanes,
+                keptFragments,
+                testedFragments,
+                discardedFragments,
+                cpuOps: 0,           // ZERO CPU meshing!
+                uploadBytesOnEdit: 1 // Only 1 byte updated in GPU Type Buffer per edited voxel!
+            };
+        }
+
+        /**
+         * =====================================================================
+         * 4. Rendering & UI Updates
+         * =====================================================================
+         */
+        let cached = null;
+
+        function recomputeAll() {
+            const naive = computeNaive();
+            const cull = computeBitwiseFaceCull();
+            const greedy = computeBinaryGreedy(cull);
+            const lattice = computeGlobalLattice();
+            cached = { naive, cull, greedy, lattice };
+        }
+
+        function drawEdgeSegment(s, cellPx, color, widthPx, showNormal) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = widthPx;
+            ctx.beginPath();
+            let x1, y1, x2, y2, nx = 0, ny = 0;
+            if (s.dir === '+X' || s.dir === '-X') {
+                x1 = x2 = s.x * cellPx;
+                y1 = s.y * cellPx;
+                y2 = (s.y + s.len) * cellPx;
+                nx = s.dir === '+X' ? 1 : -1;
+            } else {
+                y1 = y2 = s.y * cellPx;
+                x1 = s.x * cellPx;
+                x2 = (s.x + s.len) * cellPx;
+                ny = s.dir === '+Y' ? 1 : -1;
+            }
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            if (showNormal) {
+                const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+                ctx.beginPath();
+                ctx.moveTo(mx, my);
+                ctx.lineTo(mx + nx * cellPx * 0.28, my + ny * cellPx * 0.28);
+                ctx.stroke();
+            }
+        }
+
+        function renderCanvas() {
+            if (!cached) recomputeAll();
+
+            const wrap = mainCanvas.parentElement;
+            const cssW = Math.max(1, wrap.clientWidth);
+            const cssH = Math.max(1, wrap.clientHeight);
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const tw = Math.max(1, Math.floor(cssW * dpr));
+            const th = Math.max(1, Math.floor(cssH * dpr));
+            if (mainCanvas.width !== tw || mainCanvas.height !== th) {
+                mainCanvas.width = tw;
+                mainCanvas.height = th;
+            }
+
+            const cell = tw / N;
+            ctx.clearRect(0, 0, tw, th);
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, tw, th);
+
+            // 1. Base Voxels
+            const dimFill = (state.stage === 3 && state.greedyTarget === 'quads') || state.stage === 4;
+            for (let y = 0; y < N; y++) {
+                for (let x = 0; x < N; x++) {
+                    const isPad = state.usePadding && (x === 0 || x === N - 1 || y === 0 || y === N - 1);
+                    const m = voxels[y * N + x];
+
+                    if (isPad) {
+                        ctx.fillStyle = m !== MAT_AIR ? 'rgba(51, 65, 85, 0.55)' : 'rgba(15, 23, 42, 0.85)';
+                        ctx.fillRect(x * cell, y * cell, cell, cell);
+                    } else if (m !== MAT_AIR) {
+                        ctx.fillStyle = MATERIALS[m].fill;
+                        ctx.globalAlpha = dimFill ? 0.24 : 0.72;
+                        ctx.fillRect(x * cell, y * cell, cell, cell);
+                        ctx.globalAlpha = 1.0;
+                    }
+                }
+            }
+
+            // 2. Base Subtle Grid + Padding Boundary
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+            ctx.lineWidth = 1 * dpr;
+            ctx.beginPath();
+            for (let i = 0; i <= N; i++) {
+                const p = i * cell;
+                ctx.moveTo(p, 0); ctx.lineTo(p, th);
+                ctx.moveTo(0, p); ctx.lineTo(tw, p);
+            }
+            ctx.stroke();
+
+            if (state.usePadding) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                ctx.lineWidth = 1.5 * dpr;
+                ctx.setLineDash([5 * dpr, 4 * dpr]);
+                ctx.strokeRect(cell, cell, (N - 2) * cell, (N - 2) * cell);
+                ctx.restore();
+            }
+
+            // 3. Stage-Specific Visualizations
+            if (state.stage === 1) {
+                // Stage 1: Draw EVERY unmerged 1x1 quad and ALL redundant internal faces!
+                for (const q of cached.naive.quads) {
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 1.6 * dpr;
+                    ctx.strokeRect(q.x * cell + 1.5 * dpr, q.y * cell + 1.5 * dpr, cell - 3 * dpr, cell - 3 * dpr);
+                    // Diagonal triangle split line to emphasize 2 triangles per quad!
+                    ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+                    ctx.lineWidth = 1 * dpr;
+                    ctx.beginPath();
+                    ctx.moveTo(q.x * cell + 1.5 * dpr, q.y * cell + cell - 1.5 * dpr);
+                    ctx.lineTo(q.x * cell + cell - 1.5 * dpr, q.y * cell + 1.5 * dpr);
+                    ctx.stroke();
+                }
+            } else if (state.stage === 2) {
+                // Stage 2: Bitwise Hidden Face Culling (only outer exposed faces survive!)
+                for (const seg of cached.cull.segments) {
+                    const col = (seg.dir === '+X' || seg.dir === '-X') ? '#34d399' : '#38bdf8';
+                    drawEdgeSegment(seg, cell, col, 2.8 * dpr, true);
+                }
+            } else if (state.stage === 3 || state.stage === 5) {
+                if (state.greedyTarget === 'quads') {
+                    const quads = cached.greedy.quads;
+                    const limit = Math.min(quads.length, state.animLimit);
+                    for (let i = 0; i < limit; i++) {
+                        const q = quads[i];
+                        const isLatest = (state.animLimit < quads.length && i === limit - 1);
+                        const isHover = (i === state.hoveredQuadIdx);
+                        const cIdx = state.perMaterial ? (q.mat % QUAD_PALETTE.length) : (i % QUAD_PALETTE.length);
+
+                        ctx.fillStyle = state.perMaterial ? MATERIALS[q.mat].fill : QUAD_PALETTE[cIdx];
+                        ctx.globalAlpha = isLatest || isHover ? 0.65 : 0.40;
+                        ctx.fillRect(q.x * cell + 1 * dpr, q.y * cell + 1 * dpr, q.w * cell - 2 * dpr, q.h * cell - 2 * dpr);
+                        ctx.globalAlpha = 1.0;
+
+                        ctx.strokeStyle = isLatest ? '#ffffff' : (isHover ? '#fbbf24' : (state.perMaterial ? MATERIALS[q.mat].stroke : QUAD_BORDER[cIdx]));
+                        ctx.lineWidth = (isLatest || isHover ? 2.6 : 1.8) * dpr;
+                        ctx.strokeRect(q.x * cell + 1 * dpr, q.y * cell + 1 * dpr, q.w * cell - 2 * dpr, q.h * cell - 2 * dpr);
+
+                        // Subtle diagonal triangle wireframe
+                        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+                        ctx.lineWidth = 1 * dpr;
+                        ctx.beginPath();
+                        ctx.moveTo(q.x * cell + 1 * dpr, (q.y + q.h) * cell - 1 * dpr);
+                        ctx.lineTo((q.x + q.w) * cell - 1 * dpr, q.y * cell + 1 * dpr);
+                        ctx.stroke();
+
+                        if (state.showLabels || (q.w >= 3 && q.h >= 2)) {
+                            ctx.fillStyle = '#f8fafc';
+                            ctx.font = `bold ${Math.max(9, Math.floor(10 * dpr))}px ui-monospace, monospace`;
+                            ctx.fillText(`${q.w}×${q.h}`, (q.x + 0.2) * cell, (q.y + 0.68) * cell);
+                        }
+
+                        // Step-mode visual cue: highlight starting column x and horizontal expansion arrow!
+                        if (isLatest) {
+                            ctx.save();
+                            ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+                            ctx.lineWidth = 1.5 * dpr;
+                            ctx.setLineDash([4 * dpr, 3 * dpr]);
+                            ctx.strokeRect(q.x * cell, 0, cell, th);
+                            if (q.w > 1) {
+                                const ay = (q.y + q.h * 0.5) * cell;
+                                const ax1 = (q.x + 0.5) * cell;
+                                const ax2 = (q.x + q.w - 0.35) * cell;
+                                ctx.setLineDash([]);
+                                ctx.strokeStyle = '#ffffff';
+                                ctx.lineWidth = 2 * dpr;
+                                ctx.beginPath();
+                                ctx.moveTo(ax1, ay); ctx.lineTo(ax2, ay);
+                                ctx.lineTo(ax2 - 5 * dpr, ay - 4 * dpr);
+                                ctx.moveTo(ax2, ay);
+                                ctx.lineTo(ax2 - 5 * dpr, ay + 4 * dpr);
+                                ctx.stroke();
+                            }
+                            ctx.restore();
+                        }
+                    }
+                } else {
+                    const edges = cached.greedy.mergedEdges;
+                    const limit = Math.min(edges.length, state.animLimit);
+                    for (let i = 0; i < limit; i++) {
+                        const e = edges[i];
+                        const col = state.perMaterial ? MATERIALS[e.mat].stroke : QUAD_BORDER[i % QUAD_BORDER.length];
+                        drawEdgeSegment(e, cell, col, 3.4 * dpr, true);
+                        // End-cap ticks showing merged span!
+                        ctx.fillStyle = '#ffffff';
+                        if (e.dir === '+X' || e.dir === '-X') {
+                            ctx.fillRect(e.x * cell - 2.5 * dpr, e.y * cell - 1 * dpr, 5 * dpr, 2 * dpr);
+                            ctx.fillRect(e.x * cell - 2.5 * dpr, (e.y + e.len) * cell - 1 * dpr, 5 * dpr, 2 * dpr);
+                        } else {
+                            ctx.fillRect(e.x * cell - 1 * dpr, e.y * cell - 2.5 * dpr, 2 * dpr, 5 * dpr);
+                            ctx.fillRect((e.x + e.len) * cell - 1 * dpr, e.y * cell - 2.5 * dpr, 2 * dpr, 5 * dpr);
+                        }
+                    }
+                }
+            } else if (state.stage === 4) {
+                // Stage 4: The Global Lattice!
+                const lat = cached.lattice;
+                const lo = state.usePadding ? 1 : 0;
+                const hi = state.usePadding ? N - 1 : N;
+                const cam = state.cam;
+
+                // 4-A. Draw Frustum Cone if enabled
+                if (state.useFrustum) {
+                    const baseAng = Math.atan2(cam.dirY, cam.dirX);
+                    const halfRad = (cam.fovDeg * 0.5) * Math.PI / 180;
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.07)';
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                    ctx.lineWidth = 1.5 * dpr;
+                    ctx.beginPath();
+                    ctx.moveTo(cam.x * cell, cam.y * cell);
+                    ctx.arc(cam.x * cell, cam.y * cell, tw * 1.35, baseAng - halfRad, baseAng + halfRad);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 4-B. Draw Active Static Global Lattice Planes (discarded spans shown as faint dashed lattice)
+                ctx.save();
+                ctx.setLineDash([3 * dpr, 4 * dpr]);
+                ctx.lineWidth = 1 * dpr;
+                for (const pl of lat.activePlanes) {
+                    ctx.strokeStyle = pl.axis === 'V' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(168, 85, 247, 0.22)';
+                    ctx.beginPath();
+                    if (pl.axis === 'V') {
+                        ctx.moveTo(pl.pos * cell, lo * cell);
+                        ctx.lineTo(pl.pos * cell, hi * cell);
+                    } else {
+                        ctx.moveTo(lo * cell, pl.pos * cell);
+                        ctx.lineTo(hi * cell, pl.pos * cell);
+                    }
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // 4-C. Draw Kept GPU Shader Fragments (non-discarded surface pixels on the static lattice!)
+                for (const f of lat.keptFragments) {
+                    drawEdgeSegment(f, cell, MATERIALS[f.mat].stroke, 3.4 * dpr, true);
+                }
+
+                // 4-D. Draw Draggable Camera & Aim Handle
+                const cx = cam.x * cell, cy = cam.y * cell;
+                const ax = (cam.x + cam.dirX * 3.2) * cell, ay = (cam.y + cam.dirY * 3.2) * cell;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 2 * dpr;
+                ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ax, ay); ctx.stroke();
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath(); ctx.arc(ax, ay, 4.5 * dpr, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath(); ctx.arc(cx, cy, 7 * dpr, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 2 * dpr;
+                ctx.stroke();
+            }
+
+            // 4. Highlight Inspected 32-bit Row Y ONLY in Stage 2 (where the 32-bit row register is shown)
+            if (state.stage === 2 && state.inspectedRow >= 0 && state.inspectedRow < N) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+                ctx.lineWidth = 1.8 * dpr;
+                ctx.setLineDash([4 * dpr, 3 * dpr]);
+                ctx.strokeRect(0, state.inspectedRow * cell, tw, cell);
+                ctx.restore();
+            }
+
+            updateSidePanels();
+        }
+
+        function renderBitRow(containerId, mask32, activeBg, activeText) {
+            const el = document.getElementById(containerId);
+            let html = '';
+            // Left-to-right matches canvas X = 0 .. 31 so visual alignment is 1:1 with canvas columns!
+            for (let x = 0; x < N; x++) {
+                const bit = (mask32 >>> x) & 1;
+                const isPad = state.usePadding && (x === 0 || x === N - 1);
+                const bg = bit
+                    ? activeBg
+                    : (isPad ? 'background:#1e293b;color:#475569;' : 'background:#020617;color:#334155;');
+                const st = bit ? `${activeBg}color:${activeText};font-weight:700;` : bg;
+                html += `<div class="bit-cell" style="${st}" title="X=${x}: bit=${bit}">${bit}</div>`;
+            }
+            el.innerHTML = html;
+        }
+
+        function updateLegendForStage() {
+            const el = document.getElementById('legend-items');
+            if (state.stage === 1) {
+                el.innerHTML = `
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-rose-500 bg-rose-500/20"></span>칸마다 생성된 사각형(삼각형 2개)</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border border-dashed border-sky-400"></span>30×30 청크 경계</span>
+                `;
+            } else if (state.stage === 2) {
+                el.innerHTML = `
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400"></span>좌/우(±X) 노출 면</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-sky-400"></span>위/아래(±Y) 노출 면</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border border-dashed border-amber-400"></span>우측 비트표와 연결된 줄</span>
+                `;
+            } else if (state.stage === 3 || state.stage === 5) {
+                el.innerHTML = state.greedyTarget === 'quads'
+                    ? `
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-sky-400 bg-sky-400/25"></span>합쳐진 큰 사각형(W×H)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-amber-400"></span>마우스로 가리킨 사각형</span>
+                    `
+                    : `
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400"></span>하나로 합쳐진 긴 외곽 면</span>
+                        <span class="flex items-center gap-1.5"><span class="w-1.5 h-3 bg-white"></span>합쳐진 선분의 양끝 경계</span>
+                    `;
+            } else if (state.stage === 4) {
+                el.innerHTML = `
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-400"></span>카메라 (드래그)</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 border-t border-dashed border-sky-400"></span>고정 격자선(discard된 투명 구간)</span>
+                    <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400"></span>살아남은 실제 표면</span>
+                `;
+            }
+        }
+
+        function updateSidePanels() {
+            const s = state.stage;
+            const doc = STAGE_DOCS[s];
+            document.getElementById('stage-badge').textContent = doc.badge;
+            document.getElementById('stage-title').textContent = doc.title;
+            document.getElementById('stage-desc').innerHTML =
+                s === 3 ? (state.greedyTarget === 'quads' ? doc.htmlQuads : doc.htmlFaces) : doc.html;
+            document.getElementById('stage-formula').textContent = doc.formula;
+
+            // Show ONLY controls & panels needed for the active visual!
+            document.getElementById('opt-greedy-target').style.display = (s === 3 || s === 5) ? '' : 'none';
+            document.getElementById('opt-permat').style.display        = (s === 3 || s === 5) ? '' : 'none';
+            document.getElementById('opt-labels').style.display        = (s === 3 && state.greedyTarget === 'quads') ? '' : 'none';
+            document.getElementById('opt-frustum').style.display       = (s === 4) ? '' : 'none';
+            document.getElementById('anim-panel').style.display        = (s === 3) ? '' : 'none';
+
+            document.getElementById('bitwise-panel').style.display     = (s === 2) ? '' : 'none';
+            document.getElementById('packing-panel').style.display     = (s === 1 || s === 3 || s === 4) ? '' : 'none';
+            document.getElementById('bench-panel').style.display       = (s === 5) ? '' : 'none';
+
+            updateLegendForStage();
+
+            // Top Counters for active stage
+            const { naive, cull, greedy, lattice } = cached;
+            if (s === 1) {
+                document.getElementById('top-prims').textContent = `${naive.quads.length}칸 (${naive.edges}개 변)`;
+                document.getElementById('top-ops').textContent = naive.ops.toLocaleString();
+                document.getElementById('top-bytes').textContent = `${naive.uploadBytes.toLocaleString()} B`;
+            } else if (s === 2) {
+                document.getElementById('top-prims').textContent = `${cull.faceCount}개 외곽 변`;
+                document.getElementById('top-ops').textContent = `${cull.ops}회 시프트`;
+                document.getElementById('top-bytes').textContent = `${cull.uploadBytes.toLocaleString()} B`;
+            } else if (s === 3 || s === 5) {
+                if (state.greedyTarget === 'quads') {
+                    const red = naive.quads.length > 0 ? ((1 - greedy.quads.length / naive.quads.length) * 100).toFixed(1) : '0.0';
+                    document.getElementById('top-prims').textContent = `${greedy.quads.length}개 사각형 (-${red}%)`;
+                    document.getElementById('top-ops').textContent = `${greedy.bitOpsQuads}회 비트연산`;
+                    document.getElementById('top-bytes').textContent = `${greedy.uploadBytesQuads} B`;
+                } else {
+                    const red = naive.edges > 0 ? ((1 - greedy.mergedEdges.length / naive.edges) * 100).toFixed(1) : '0.0';
+                    document.getElementById('top-prims').textContent = `${greedy.mergedEdges.length}개 긴 선분 (-${red}%)`;
+                    document.getElementById('top-ops').textContent = `${greedy.bitOpsEdges}회 비트연산`;
+                    document.getElementById('top-bytes').textContent = `${greedy.uploadBytesEdges} B`;
+                }
+            } else if (s === 4) {
+                document.getElementById('top-prims').textContent = `고정 격자선 ${lattice.activePlanes.length}/${lattice.totalStaticPlanes}줄`;
+                document.getElementById('top-ops').textContent = `0 (재계산 없음)`;
+                document.getElementById('top-bytes').textContent = `수정 칸당 1 B`;
+            }
+
+            // Stage 2: 32-bit Row Register
+            if (s === 2) {
+                const ry = state.inspectedRow;
+                document.getElementById('inspected-row-label').textContent = `가로줄 Y = ${ry}`;
+                const rawMask = cull.rowMasks[ry] >>> 0;
+                const invShift = (~(rawMask >>> 1)) >>> 0;
+                const rf = cull.rightFaces[ry] >>> 0;
+                const lf = cull.leftFaces[ry] >>> 0;
+
+                document.getElementById('hex-raw').textContent = `${popcnt32(rawMask)}칸 채워짐`;
+                document.getElementById('hex-shift').textContent = '';
+                document.getElementById('hex-cull-r').textContent = `오른쪽 선분 ${popcnt32(rf)}개`;
+                document.getElementById('hex-cull-l').textContent = `왼쪽 선분 ${popcnt32(lf)}개`;
+
+                renderBitRow('bits-raw', rawMask, 'background:#0284c7;', '#ffffff');
+                renderBitRow('bits-shift', invShift, 'background:#334155;', '#cbd5e1');
+                renderBitRow('bits-cull-r', rf, 'background:#10b981;', '#022c22');
+                renderBitRow('bits-cull-l', lf, 'background:#38bdf8;', '#082f49');
+            }
+
+            // Detail Panel for Stage 1, 3, 4
+            const dTitle = document.getElementById('detail-panel-title');
+            const dBadge = document.getElementById('detail-panel-badge');
+            const dBody  = document.getElementById('detail-panel-body');
+
+            if (s === 1) {
+                const hiddenFaces = Math.max(0, naive.edges - cull.faceCount);
+                const wastePct = naive.edges > 0 ? ((hiddenFaces / naive.edges) * 100).toFixed(1) : '0.0';
+                dTitle.textContent = '그림 속 불필요한 내부 변 비율';
+                dBadge.textContent = '낭비 분석';
+                dBody.innerHTML = `
+                    <div class="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                        <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                            <div class="text-slate-500 text-[10px]">그려진 전체 빨간 변</div>
+                            <div class="text-rose-400 font-bold">${naive.edges}개</div>
+                        </div>
+                        <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                            <div class="text-slate-500 text-[10px]">실제 바깥에 보이는 변</div>
+                            <div class="text-emerald-400 font-bold">${cull.faceCount}개</div>
+                        </div>
+                    </div>
+                    <div class="bg-rose-500/10 border border-rose-500/25 rounded p-2 text-rose-300">
+                        벽 안쪽에 파묻혀 안 보이는 <strong>${hiddenFaces}개 변(${wastePct}%)</strong>이 헛되이 그려지고 있습니다. → <strong>2단계</strong>에서 이를 한 번에 지웁니다.
+                    </div>
+                `;
+            } else if (s === 3) {
+                dTitle.textContent = '가리킨 사각형의 32비트(4바이트) 압축 결과';
+                dBadge.textContent = 'uint32 × 1';
+                const qList = state.greedyTarget === 'quads' ? greedy.quads : greedy.mergedEdges;
+                const q = qList[state.hoveredQuadIdx >= 0 && state.hoveredQuadIdx < qList.length ? state.hoveredQuadIdx : 0];
+                if (q) {
+                    const bin = (q.packed >>> 0).toString(2).padStart(32, '0');
+                    const wVal = q.w !== undefined ? q.w : (q.dir === '+Y' || q.dir === '-Y' ? q.len : 1);
+                    const hVal = q.h !== undefined ? q.h : (q.dir === '+X' || q.dir === '-X' ? q.len : 1);
+                    dBody.innerHTML = `
+                        <div class="text-slate-300">
+                            위치 <code class="text-sky-300">(${q.x}, ${q.y})</code> · 크기 <code class="text-emerald-300">${wVal}×${hVal}</code> · 재질 <code class="text-amber-300">${MATERIALS[q.mat].name}</code>
+                        </div>
+                        <div class="font-mono text-[10px] bg-slate-950 border border-slate-800 rounded p-2 leading-relaxed">
+                            <div><span class="text-amber-300">${bin.slice(0,5)}</span> <span class="text-purple-300">${bin.slice(5,8)}</span> <span class="text-emerald-300">${bin.slice(8,14)}</span> <span class="text-emerald-400">${bin.slice(14,20)}</span> <span class="text-sky-300">${bin.slice(20,26)}</span> <span class="text-sky-400">${bin.slice(26,32)}</span></div>
+                            <div class="text-slate-400 mt-1">재질(5칸) + 방향(3칸) + 세로(6칸) + 가로(6칸) + Y(6칸) + X(6칸) = <strong>숫자 1개(32비트)</strong>에 사각형 1개 정보가 전부 들어갑니다.</div>
+                        </div>
+                    `;
+                } else {
+                    dBody.innerHTML = `<div class="text-slate-500">캔버스에 블록을 그리면 합쳐진 사각형의 32비트 압축 정보가 표시됩니다.</div>`;
+                }
+            } else if (s === 4) {
+                dTitle.textContent = '고정 격자선 위에서 살아남은 픽셀 vs 버려진 픽셀';
+                dBadge.textContent = 'discard 통계';
+                const discPct = lattice.testedFragments > 0
+                    ? ((lattice.discardedFragments / lattice.testedFragments) * 100).toFixed(1)
+                    : '0.0';
+                dBody.innerHTML = `
+                    <div class="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                        <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                            <div class="text-slate-500 text-[10px]">시야 내 고정 격자선</div>
+                            <div class="text-sky-300 font-bold">${lattice.activePlanes.length}줄 (전체 ${lattice.totalStaticPlanes}줄)</div>
+                        </div>
+                        <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                            <div class="text-slate-500 text-[10px]">블록 수정 시 메쉬 계산</div>
+                            <div class="text-emerald-400 font-bold">0회 (계산 안 함)</div>
+                        </div>
+                        <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                            <div class="text-slate-500 text-[10px]">굵은 실선 (그려진 표면)</div>
+                            <div class="text-emerald-300 font-bold">${lattice.keptFragments.length}칸</div>
+                        </div>
+                        <div class="bg-slate-950 border border-slate-800 rounded p-2">
+                            <div class="text-slate-500 text-[10px]">흐린 점선 (버려진 구간)</div>
+                            <div class="text-rose-400 font-bold">${lattice.discardedFragments}칸 (${discPct}%)</div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Stage 5: Comparison Bars
+            if (s === 5) {
+                const maxPrim = Math.max(1, naive.edges);
+                const maxOps  = Math.max(1, naive.ops);
+                const rows = [
+                    { name: '1단계. Naive (모든 칸의 4변)', prim: naive.edges, ops: naive.ops, col: 'bg-rose-500' },
+                    { name: '2단계. Bitwise Cull (안쪽 변 제거)', prim: cull.faceCount, ops: cull.ops, col: 'bg-amber-400' },
+                    { name: '3단계. Binary Greedy (외곽 선분 병합)', prim: greedy.mergedEdges.length, ops: greedy.bitOpsEdges, col: 'bg-sky-400' },
+                    { name: '3단계. Binary Greedy (2D 사각형 병합)', prim: greedy.quads.length, ops: greedy.bitOpsQuads, col: 'bg-emerald-400' },
+                    { name: '4단계. Global Lattice (고정 격자선)', prim: lattice.activePlanes.length, ops: 0, col: 'bg-purple-400' }
+                ];
+                let bHtml = '';
+                for (const r of rows) {
+                    const wPct = Math.max(2, Math.min(100, (r.prim / maxPrim) * 100));
+                    const oPct = r.ops === 0 ? 0 : Math.max(2, Math.min(100, (r.ops / maxOps) * 100));
+                    bHtml += `
+                        <div class="bg-slate-950 border border-slate-800 rounded p-2.5">
+                            <div class="flex justify-between text-[11px] mb-1.5">
+                                <span class="text-slate-200 font-semibold">${r.name}</span>
+                                <span class="text-slate-400">도형 <strong class="text-white">${r.prim}</strong> · CPU <strong class="text-emerald-300">${r.ops}</strong></span>
+                            </div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-[10px] text-slate-500 w-8">도형</span>
+                                <div class="flex-1 h-2 bg-slate-800 rounded overflow-hidden">
+                                    <div class="${r.col} h-full" style="width:${wPct}%"></div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] text-slate-500 w-8">CPU</span>
+                                <div class="flex-1 h-1.5 bg-slate-900 rounded overflow-hidden">
+                                    <div class="bg-slate-400 h-full" style="width:${oPct}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+                document.getElementById('bench-bars').innerHTML = bHtml;
+            }
+        }
+
+        /**
+         * =====================================================================
+         * 5. Scene Presets
+         * =====================================================================
+         */
+        function fillRect(x0, y0, w, h, m) {
+            for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) setVoxel(x, y, m);
+        }
+
+        window.loadPreset = function(name) {
+            stopAnim();
+            voxels.fill(MAT_AIR);
+
+            if (name === 'terrain') {
+                for (let x = 0; x < N; x++) {
+                    const h = Math.floor(17 + Math.sin(x * 0.24) * 3.5 + Math.cos(x * 0.11) * 2.0);
+                    for (let y = h; y < N; y++) {
+                        setVoxel(x, y, y === h ? MAT_GRASS : MAT_STONE);
+                    }
+                }
+                // Carve cave inside stone -> creates concave overhangs & big solid runs
+                for (let y = 21; y <= 27; y++) {
+                    for (let x = 8; x <= 23; x++) {
+                        const dx = (x - 15.5) / 7.8, dy = (y - 24) / 3.2;
+                        if (dx * dx + dy * dy < 1.0) setVoxel(x, y, MAT_AIR);
+                    }
+                }
+                fillRect(19, 10, 6, 5, MAT_BRICK);
+                fillRect(21, 12, 2, 3, MAT_AIR);
+                fillRect(13, 22, 3, 1, MAT_CRYSTAL);
+                state.inspectedRow = 23;
+            } else if (name === 'castle') {
+                fillRect(2, 25, 28, 6, MAT_STONE);
+                fillRect(5, 11, 6, 14, MAT_BRICK);
+                fillRect(21, 11, 6, 14, MAT_BRICK);
+                fillRect(11, 16, 10, 9, MAT_BRICK);
+                fillRect(14, 20, 4, 5, MAT_AIR); // Gate
+                // Battlements
+                for (let x = 5; x <= 25; x += 2) {
+                    if (x <= 10 || x >= 21) setVoxel(x, 10, MAT_STONE);
+                }
+                fillRect(14, 13, 4, 2, MAT_CRYSTAL);
+                state.inspectedRow = 18;
+            } else if (name === 'checker') {
+                for (let y = 4; y < 28; y++) {
+                    for (let x = 4; x < 28; x++) {
+                        if (((x + y) & 1) === 0) {
+                            setVoxel(x, y, ((x >> 2) + (y >> 2)) % 2 === 0 ? MAT_STONE : MAT_CRYSTAL);
+                        }
+                    }
+                }
+                state.inspectedRow = 16;
+            } else if (name === 'solid') {
+                fillRect(1, 1, 30, 30, MAT_STONE);
+                state.inspectedRow = 15;
+            }
+
+            state.animLimit = Infinity;
+            updateAnimBadge();
+            recomputeAll();
+            renderCanvas();
+        };
+
+        /**
+         * =====================================================================
+         * 6. Mouse / Touch Interaction & Animation Controls
+         * =====================================================================
+         */
+        function pointerToGrid(e) {
+            const rect = mainCanvas.getBoundingClientRect();
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            const gx = ((cx - rect.left) / rect.width) * N;
+            const gy = ((cy - rect.top) / rect.height) * N;
+            return [Math.max(0, Math.min(N - 0.001, gx)), Math.max(0, Math.min(N - 0.001, gy))];
+        }
+
+        function applyBrush(gx, gy) {
+            const map = { stone: MAT_STONE, grass: MAT_GRASS, brick: MAT_BRICK, crystal: MAT_CRYSTAL, erase: MAT_AIR };
+            const mat = map[state.tool];
+            if (mat === undefined) return;
+            const ix = Math.floor(gx), iy = Math.floor(gy);
+            const half = Math.floor((state.brushSize - 1) / 2);
+            for (let dy = -half; dy < -half + state.brushSize; dy++) {
+                for (let dx = -half; dx < -half + state.brushSize; dx++) {
+                    setVoxel(ix + dx, iy + dy, mat);
+                }
+            }
+            recomputeAll();
+            renderCanvas();
+        }
+
+        function findHoveredQuad(gx, gy) {
+            if (!cached) return -1;
+            const qs = cached.greedy.quads;
+            for (let i = 0; i < qs.length; i++) {
+                const q = qs[i];
+                if (gx >= q.x && gx < q.x + q.w && gy >= q.y && gy < q.y + q.h) return i;
+            }
+            return -1;
+        }
+
+        function onPointerDown(e) {
+            const [gx, gy] = pointerToGrid(e);
+            state.inspectedRow = Math.floor(gy);
+
+            // In Stage 4, check if user grabbed Camera or Aim handle first!
+            if (state.stage === 4) {
+                const ax = state.cam.x + state.cam.dirX * 3.2;
+                const ay = state.cam.y + state.cam.dirY * 3.2;
+                if (Math.hypot(gx - ax, gy - ay) < 1.5) {
+                    state.draggingAim = true;
+                    return;
+                }
+                if (Math.hypot(gx - state.cam.x, gy - state.cam.y) < 1.7) {
+                    state.draggingCam = true;
+                    return;
+                }
+            }
+
+            if (state.tool === 'inspect') {
+                state.hoveredQuadIdx = findHoveredQuad(gx, gy);
+                renderCanvas();
+            } else {
+                state.painting = true;
+                applyBrush(gx, gy);
+            }
+        }
+
+        function onPointerMove(e) {
+            const [gx, gy] = pointerToGrid(e);
+            const row = Math.floor(gy);
+            let needRender = false;
+
+            if (row !== state.inspectedRow) {
+                state.inspectedRow = row;
+                needRender = true;
+            }
+
+            if (state.draggingCam) {
+                state.cam.x = Math.max(0.5, Math.min(N - 0.5, gx));
+                state.cam.y = Math.max(0.5, Math.min(N - 0.5, gy));
+                recomputeAll();
+                renderCanvas();
+                return;
+            }
+            if (state.draggingAim) {
+                const dx = gx - state.cam.x, dy = gy - state.cam.y;
+                const len = Math.hypot(dx, dy);
+                if (len > 0.1) { state.cam.dirX = dx / len; state.cam.dirY = dy / len; }
+                recomputeAll();
+                renderCanvas();
+                return;
+            }
+
+            if (state.painting) {
+                applyBrush(gx, gy);
+                return;
+            }
+
+            const hq = findHoveredQuad(gx, gy);
+            if (hq !== state.hoveredQuadIdx) {
+                state.hoveredQuadIdx = hq;
+                needRender = true;
+            }
+            if (needRender) renderCanvas();
+        }
+
+        function onPointerUp() {
+            state.painting = false;
+            state.draggingCam = false;
+            state.draggingAim = false;
+        }
+
+        mainCanvas.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+        mainCanvas.addEventListener('touchstart', (e) => { e.preventDefault(); onPointerDown(e); }, { passive: false });
+        window.addEventListener('touchmove', (e) => {
+            if (state.painting || state.draggingCam || state.draggingAim) { e.preventDefault(); onPointerMove(e); }
+        }, { passive: false });
+        window.addEventListener('touchend', onPointerUp);
+        window.addEventListener('resize', () => renderCanvas());
+
+        // Tabs
+        function setStage(s) {
+            state.stage = s;
+            document.querySelectorAll('.stage-tab').forEach(b => {
+                b.classList.toggle('active', parseInt(b.dataset.stage, 10) === s);
+            });
+            const hint = document.getElementById('canvas-overlay-hint');
+            if (s === 1) {
+                hint.textContent = '블록 내부에 겹쳐 그려진 빨간 변들이 얼마나 많은지 확인해 보세요';
+            } else if (s === 2) {
+                hint.textContent = '마우스를 위아래로 움직여 노란 점선 줄과 오른쪽 32칸 비트표를 비교해 보세요';
+            } else if (s === 3) {
+                hint.textContent = '좌측 [+1 단계] 버튼으로 합쳐지는 순서를 보거나, 사각형 위에 마우스를 올려보세요';
+            } else if (s === 4) {
+                hint.textContent = '노란 카메라(●)와 하늘색 점(●)을 드래그해 살아남는 실선과 버려지는 점선을 비교해 보세요';
+            } else {
+                hint.textContent = '블록을 그리거나 지우면서 오른쪽 막대그래프 변화를 확인해 보세요';
+            }
+            renderCanvas();
+        }
+
+        document.querySelectorAll('.stage-tab').forEach(btn => {
+            btn.addEventListener('click', () => setStage(parseInt(btn.dataset.stage, 10)));
+        });
+
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.tool = btn.dataset.tool;
+            });
+        });
+
+        document.querySelectorAll('#greedy-target-btns .submode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#greedy-target-btns .submode-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.greedyTarget = btn.dataset.target;
+                stopAnim();
+                state.animLimit = Infinity;
+                updateAnimBadge();
+                if (state.stage !== 3) setStage(3);
+                else renderCanvas();
+            });
+        });
+
+        document.getElementById('sl-brush').addEventListener('input', (e) => {
+            state.brushSize = parseInt(e.target.value, 10);
+            document.getElementById('val-brush').textContent = `${state.brushSize}×${state.brushSize}`;
+        });
+
+        document.getElementById('btn-clear').addEventListener('click', () => {
+            stopAnim();
+            voxels.fill(MAT_AIR);
+            state.animLimit = Infinity;
+            updateAnimBadge();
+            recomputeAll();
+            renderCanvas();
+        });
+
+        const bindCheck = (id, key) => {
+            document.getElementById(id).addEventListener('change', (e) => {
+                state[key] = e.target.checked;
+                recomputeAll();
+                renderCanvas();
+            });
+        };
+        bindCheck('tg-padding', 'usePadding');
+        bindCheck('tg-permat', 'perMaterial');
+        bindCheck('tg-frustum', 'useFrustum');
+        bindCheck('tg-labels', 'showLabels');
+
+        // Step-by-step tzcnt animation
+        function totalGreedyItems() {
+            if (!cached) recomputeAll();
+            return state.greedyTarget === 'quads' ? cached.greedy.quads.length : cached.greedy.mergedEdges.length;
+        }
+        function updateAnimBadge() {
+            const tot = totalGreedyItems();
+            const badge = document.getElementById('anim-step-badge');
+            badge.textContent = state.animLimit >= tot ? `전체 (${tot})` : `${state.animLimit} / ${tot}`;
+        }
+        function stopAnim() {
+            if (state.animTimer) { clearInterval(state.animTimer); state.animTimer = null; }
+            document.getElementById('btn-anim-play').textContent = '▶ 재생';
+        }
+
+        document.getElementById('btn-anim-play').addEventListener('click', () => {
+            if (state.stage !== 3) setStage(3);
+            if (state.animTimer) { stopAnim(); return; }
+            const tot = totalGreedyItems();
+            if (state.animLimit >= tot) state.animLimit = 0;
+            document.getElementById('btn-anim-play').textContent = '⏸ 정지';
+            state.animTimer = setInterval(() => {
+                const curTot = totalGreedyItems();
+                state.animLimit++;
+                updateAnimBadge();
+                renderCanvas();
+                if (state.animLimit >= curTot) {
+                    state.animLimit = Infinity;
+                    stopAnim();
+                    updateAnimBadge();
+                }
+            }, 130);
+        });
+
+        document.getElementById('btn-anim-step').addEventListener('click', () => {
+            if (state.stage !== 3) setStage(3);
+            stopAnim();
+            const tot = totalGreedyItems();
+            if (state.animLimit >= tot) state.animLimit = 1;
+            else state.animLimit++;
+            updateAnimBadge();
+            renderCanvas();
+        });
+
+        document.getElementById('btn-anim-all').addEventListener('click', () => {
+            stopAnim();
+            state.animLimit = Infinity;
+            updateAnimBadge();
+            renderCanvas();
+        });
+
+        // Boot
+        loadPreset('terrain');
+        setStage(3);
+    })();
+    </script>
+</body>
+</html>

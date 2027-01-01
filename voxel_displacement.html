@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>복셀 변위(Voxel Displacement) 단계별 시뮬레이터</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#wrap-main { padding-bottom: 44.2%; }
+#wrap-main.tall { padding-bottom: 62%; }
+#wrap-strip { padding-bottom: 17%; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 60%; } #wrap-main.tall { padding-bottom: 230%; } #wrap-strip { padding-bottom: 40%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>복셀 변위: 로우폴리 메시에 블록 모양 요철 붙이기</h1>
+        <p>바닥, 벽, 지붕, 경사면으로 된 로우폴리 메시를 옆에서 자른 단면입니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title">메시 단면</b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="로우폴리 메시의 단면도"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+        <section class="panel" id="strip-panel" hidden>
+            <div class="cap"><b id="strip-title"></b><span id="strip-sub"></span></div>
+            <div class="wrap" id="wrap-strip"><canvas id="strip" aria-label="결과 띠 비교"></canvas></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel"><h3>조작</h3><div class="ctl">
+            <label class="sl" data-in="1 2 3 4 5 6 7 8"><span>경사면 각도 <b class="num" id="v-ang"></b></span><input type="range" id="ang" min="30" max="75" step="1"></label>
+            <label class="sl" data-in="2 3 4 5 6 7 8"><span>변위 세기 <b class="num" id="v-amp"></b></span><input type="range" id="amp" min="0" max="4" step="0.25"></label>
+            <label class="sl" data-in="1 3 4 5 6 7 8"><span>복셀 크기 <b class="num" id="v-vs"></b></span><input type="range" id="vs" min="0.1" max="0.3" step="0.02"></label>
+            <label class="sl" data-in="3"><span>노란 칸 고르기 <b class="num" id="v-col"></b></span><input type="range" id="col" min="0" max="10" step="1"></label>
+            <label class="sl" data-in="6"><span>시선 고르기 <b class="num" id="v-ray"></b></span><input type="range" id="ray" min="0" max="119" step="1"></label>
+            <div class="btns" data-in="6"><button id="b-first">처음부터</button><button id="b-next">+1 칸</button><button id="b-all">끝까지</button></div>
+            <label class="tg" data-in="4"><span>모서리 잇기</span><input type="checkbox" id="t-mitre" checked></label>
+            <label class="tg" data-in="5"><span>반올림 전 높이로 법선 계산</span><input type="checkbox" id="t-norm" checked></label>
+            <label class="tg" data-in="7"><span>총알이 변위된 모양에 맞음</span><input type="checkbox" id="t-bullet" checked></label>
+        </div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+        <section class="panel" id="table-panel" hidden><h3>방식별 차이</h3><div class="tbl"><table><thead><tr><th>방식</th><th>경사면 계단</th><th>모서리 빈틈</th><th>윤곽 요철</th></tr></thead><tbody id="tbody"></tbody></table></div></section>
+    </aside>
+</main>
+<div class="foot">
+    <details class="panel">
+        <summary>원문 요약</summary>
+        <div class="tbl"><table>
+            <thead><tr><th>절</th><th>내용</th></tr></thead>
+            <tbody>
+                <tr><td>목표</td><td>90년대 3D 게임의 각진 공간에, 평면 픽셀 대신 아주 작은 복셀로 된 입체 요철을 붙입니다.</td></tr>
+                <tr><td>일반적인 복셀</td><td>장면 전체가 복셀이면 렌더링뿐 아니라 물리·이동·길 찾기도 복셀 기준으로 만들어야 합니다. 메시를 한 격자에 복셀화하면 비스듬한 면이 계단이 됩니다. → 1단계</td></tr>
+                <tr><td>일반적인 변위</td><td>메시를 잘게 나누면 폴리곤이 크게 늘고 날카로운 모서리를 따로 손봐야 합니다. 시차 차폐 매핑은 물체 가장자리가 평평하게 남습니다. 셸 매핑은 윤곽을 살리지만 급하게 꺾인 곳에 약합니다. → 2·8단계</td></tr>
+                <tr><td>만든 것</td><td>CPU가 메시와 변위 맵의 일부 정보로 GPU용 형상을 미리 만들고, GPU가 그것을 그립니다. 변위는 복셀 개수로 반올림하고 법선은 반올림 전 높이로 계산합니다. → 3~6단계</td></tr>
+                <tr><td>성능</td><td>Radeon RX 5700 XT 1440p에서 프레임당 4~9ms, Steam Deck OLED 800p에서 60FPS 이상. 데모 장면 전체의 형상 변환은 CPU 한 스레드로 0.5초입니다.</td></tr>
+                <tr><td>제작 방식</td><td>색 맵과 변위 맵 한 쌍을 여러 메시에 재사용합니다. 메시는 Blender에서 만들어 OBJ로 내보냅니다.</td></tr>
+                <tr><td>게임 로직</td><td>충돌과 이동은 원래 삼각형 메시로 처리합니다. 총알처럼 정확한 모양이 필요한 기능만 변위를 반영하면 됩니다. → 7단계</td></tr>
+                <tr><td>남은 일</td><td>당시 구현에는 그림자, 주변광 차폐, 안티앨리어싱이 없고 광원 수도 적습니다. 작은 물체와 움직이는 물체도 앞으로의 과제입니다.</td></tr>
+            </tbody></table></div>
+        <p>원문은 모서리를 잇는 방법과 GPU에서 그리는 방법을 공개하지 않고, 셸 매핑과 관련이 있다고만 밝힙니다. 4단계의 이등분선과 6단계의 칸 단위 탐색은 같은 결과를 내도록 이 문서에서 설계한 방법입니다.</p>
+    </details>
+    <p class="src">정리한 글: <a href="https://blog.danielschroeder.me/blog/voxel-displacement-modernizing-retro-3d/" target="_blank" rel="noopener noreferrer">Daniel Schroeder, Voxel Displacement Renderer (2024)</a> · <a href="https://www.youtube.com/watch?v=1xFEbXWstCM" target="_blank" rel="noopener noreferrer">데모 영상</a> · <a href="https://dl.acm.org/doi/10.1145/1073204.1073239" target="_blank" rel="noopener noreferrer">셸 매핑 논문 (2005)</a> · <a href="./agents/voxel_displacement.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const WW = 12, WH = 5.3, NR = 120;
+const C = { mesh: '#94a3b8', vox: '#22d3ee', exact: '#4ade80', ray: '#facc15', cut: '#a78bfa', bad: '#f87171', light: '#fb923c', ball: '#f472b6' };
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+const S = { stage: 1, ang: 45, amp: 3, vs: .2, col: 20, ray: 74, show: 999, mitre: true, norm: true, bullet: true, cam: { x: .9, y: 4.6 }, light: { x: 7.6, y: 4.7 }, ball: 1.5, aim: { x: 2.3, y: 2.35 } };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), v = (x, y) => ({ x, y });
+const add = (a, b, s) => v(a.x + b.x * s, a.y + b.y * s), sub = (a, b) => v(a.x - b.x, a.y - b.y), dot = (a, b) => a.x * b.x + a.y * b.y;
+const norm = a => { const l = Math.hypot(a.x, a.y) || 1; return v(a.x / l, a.y / l); };
+
+// 변위 맵: u(표면을 따라 잰 거리) → 0..1. 돌마다 폭과 높이가 다르고 표면에 얕은 결이 있다.
+const STONES = [[1.15, .78, '#a8917a'], [.85, 1, '#8f9aa6'], [1.3, .7, '#b39b7d'], [.95, .95, '#98a3ad'], [1.05, .6, '#a58d72'], [.75, .88, '#8c97a3']];
+const PERIOD = STONES.reduce((a, s) => a + s[0], 0), GAPCOL = '#4b3f35';
+function texel(u) {
+    let q = ((u % PERIOD) + PERIOD) % PERIOD;
+    for (const s of STONES) {
+        if (q < s[0]) { const e = Math.abs(2 * (q - .05) / (s[0] - .1) - 1); if (e >= 1) return { h: 0, c: GAPCOL }; return { h: clamp(s[1] * Math.pow(1 - Math.pow(e, 6), .5) - .07 * (1 + Math.sin(u * 23)) / 2, 0, 1), c: s[2] }; }
+        q -= s[0];
+    }
+    return { h: 0, c: GAPCOL };
+}
+
+let G;
+function build() {
+    const F = 1, T = 3.2, x1 = 2.8, x2 = 5.4, x3 = x2 + (T - F) / Math.tan(S.ang * Math.PI / 180);
+    const P = [v(-.8, F), v(x1, F), v(x1, T), v(x2, T), v(x3, F), v(13, F)], faces = [];
+    let u0 = 0;
+    for (let k = 0; k < P.length - 1; k++) { const d = sub(P[k + 1], P[k]), L = Math.hypot(d.x, d.y), t = norm(d); faces.push({ k, a: P[k], b: P[k + 1], L, t, n: v(-t.y, t.x), u0 }); u0 += L; }
+    faces.forEach((f, k) => {
+        const p = faces[k - 1], q = faces[k + 1];
+        f.s0 = p ? v(p.t.x + f.t.x, p.t.y + f.t.y) : null; f.s1 = q ? v(f.t.x + q.t.x, f.t.y + q.t.y) : null;
+        // 진행 방향이 오른쪽으로 꺾이면 바깥으로 볼록한 모서리
+        f.cvx0 = !!p && p.t.x * f.t.y - p.t.y * f.t.x < -1e-6; f.cvx1 = !!q && f.t.x * q.t.y - f.t.y * q.t.x < -1e-6;
+    });
+    G = { P, faces, F, T, x1, x2, x3 };
+    G.cols = [];
+    for (const f of faces) { const n = Math.ceil(f.L / S.vs - 1e-6); for (let i = 0; i < n; i++) { const c = add(f.a, f.t, Math.min((i + .5) * S.vs, f.L)); if (c.x > .1 && c.x < WW - .1) G.cols.push({ f, i }); } }
+    S.col = clamp(S.col, 0, G.cols.length - 1); $('col').max = G.cols.length - 1;
+}
+const exactH = (f, u) => texel(f.u0 + clamp(u, 0, f.L)).h * S.amp;          // 단위: 복셀
+const plainQ = (f, i) => Math.round(exactH(f, (i + .5) * S.vs));
+function cornerQ(k) { const a = G.faces[k], b = G.faces[k + 1]; return Math.max(plainQ(a, Math.ceil(a.L / S.vs - 1e-6) - 1), plainQ(b, 0)); }
+function colQ(f, i, mitre) { // 모서리 바깥 칸은 두 면이 같은 높이를 쓴다
+    if (mitre && f.cvx1 && (i + 1) * S.vs > f.L + 1e-6) return cornerQ(f.k);
+    if (mitre && f.cvx0 && i < 0) return cornerQ(f.k - 1);
+    if (i < 0 || i * S.vs >= f.L - 1e-6) return 0;
+    return plainQ(f, i);
+}
+const loc = (f, u, w) => add(add(f.a, f.t, u), f.n, w);
+function clip(poly, p0, nrm) { // dot(p - p0, nrm) >= 0 쪽만 남김
+    const out = [];
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], da = dot(sub(a, p0), nrm), db = dot(sub(b, p0), nrm); if (da >= -1e-9) out.push(a); if ((da > 1e-9 && db < -1e-9) || (da < -1e-9 && db > 1e-9)) out.push(add(a, sub(b, a), da / (da - db))); }
+    return out;
+}
+const neg = a => v(-a.x, -a.y);
+const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - a.y * b.x; } return Math.abs(s) / 2; };
+function region(f, p) { if (f.s0) p = clip(p, f.a, f.s0); if (f.s1 && p.length) p = clip(p, f.b, neg(f.s1)); return p; }
+function cells(mitre) { // 그려질 복셀 조각과, 모서리에서 채운/잘라낸 넓이
+    const out = []; let fill = 0, cut = 0; const a1 = S.vs * S.vs;
+    for (const f of G.faces) {
+        const n = Math.ceil(f.L / S.vs - 1e-6), ext = Math.ceil(S.amp * 2 + 1);
+        for (let i = f.cvx0 ? -ext : 0; i < n + (f.cvx1 ? ext : 0); i++) {
+            const qM = colQ(f, i, true), qP = colQ(f, i, false), q = mitre ? qM : qP, inside = i >= 0 && i < n;
+            for (let j = 0; j < Math.max(qM, qP); j++) {
+                const full = [loc(f, i * S.vs, j * S.vs), loc(f, (i + 1) * S.vs, j * S.vs), loc(f, (i + 1) * S.vs, (j + 1) * S.vs), loc(f, i * S.vs, (j + 1) * S.vs)];
+                const pl = inside && j < qP ? (i === n - 1 ? [full[0], loc(f, f.L, j * S.vs), loc(f, f.L, (j + 1) * S.vs), full[3]] : full) : [];
+                const mt = j < qM ? region(f, full) : [];
+                const aP = pl.length > 2 ? area(pl) : 0, aM = mt.length > 2 ? area(mt) : 0;
+                if (aM > aP) fill += (aM - aP) / a1; else cut += (aP - aM) / a1;
+                const p = mitre ? mt : pl; if (j < q && p.length > 2) out.push({ p, f, i, j, top: j === q - 1, c: texel(f.u0 + clamp((i + .5) * S.vs, 0, f.L)).c, extra: !inside });
+            }
+        }
+    }
+    return { out, fill, cut };
+}
+const solidMesh = (x, y) => y < G.F || (x > G.x1 && y < G.T && (x < G.x2 || (x < G.x3 && y < G.T - (x - G.x2) * (G.T - G.F) / (G.x3 - G.x2))));
+
+// 시선: 면마다 만든 셸(바닥면, 바깥면, 두 이등분선으로 둘러싸인 사다리꼴)에 들어가 칸을 하나씩 확인
+function camera() { const c = S.cam, f = norm(sub(v(6.2, 1.9), c)); return { c, f, r: v(-f.y, f.x) }; }
+const dirOf = (K, i) => { const s = ((i + .5) / NR * 2 - 1) * Math.tan(33 * Math.PI / 180); return norm(v(K.f.x + K.r.x * s, K.f.y + K.r.y * s)); };
+function trace(o, d, rec) {
+    const H = Math.ceil(S.amp) * S.vs, list = [];
+    for (const f of G.faces) {
+        let t0 = 0, t1 = 60;
+        const half = (p, n) => { const a = dot(sub(o, p), n), b = dot(d, n); if (Math.abs(b) < 1e-9) { if (a < 0) t1 = -1; } else if (b > 0) t0 = Math.max(t0, -a / b); else t1 = Math.min(t1, -a / b); };
+        half(f.a, f.n); half(loc(f, 0, H), neg(f.n)); half(f.a, f.s0 || f.t); half(f.b, neg(f.s1 || f.t));
+        if (t1 >= t0 - 1e-9) list.push({ f, t0, t1 });
+    }
+    list.sort((a, b) => a.t0 - b.t0 || a.t1 - b.t1);
+    let shells = 0;
+    for (const { f, t0, t1 } of list) {
+        if (rec) rec.shells = ++shells;
+        const ou = dot(sub(o, f.a), f.t), ow = dot(sub(o, f.a), f.n), du = dot(d, f.t), dw = dot(d, f.n), s = S.vs, e = 1e-6;
+        let t = t0, i = Math.floor((ou + du * (t0 + e)) / s), j = Math.floor((ow + dw * (t0 + e)) / s), axis = Math.abs(ow + dw * t0 - H) < 1e-4 ? 1 : 0;
+        for (let g = 0; g < 400 && t <= t1 + e; g++) {
+            if (j < 0) break;
+            const hit = j < colQ(f, i, true);
+            if (rec) rec.push({ f, i, j, hit, t });
+            if (hit) return { t, f, i, n: axis ? f.n : (du > 0 ? neg(f.t) : f.t), c: texel(f.u0 + clamp((i + .5) * s, 0, f.L)).c };
+            const tu = du > 1e-9 ? ((i + 1) * s - ou) / du : du < -1e-9 ? (i * s - ou) / du : Infinity, tw = dw > 1e-9 ? ((j + 1) * s - ow) / dw : dw < -1e-9 ? (j * s - ow) / dw : Infinity;
+            if (tu < tw) { t = tu; i += du > 0 ? 1 : -1; axis = 0; } else { t = tw; j += dw > 0 ? 1 : -1; axis = 1; }
+        }
+        if (dw < 0 && Math.abs(ow + dw * t1) < 1e-4) { const u = ou + du * t1; return { t: t1, f, i: Math.floor(u / s), n: f.n, c: texel(f.u0 + clamp(u, 0, f.L)).c, base: true }; }
+    }
+    return null;
+}
+function traceMesh(o, d) { let best = null; for (const f of G.faces) { const b = dot(d, f.n); if (b >= -1e-9) continue; const t = -dot(sub(o, f.a), f.n) / b, u = dot(sub(add(o, d, t), f.a), f.t); if (t > 0 && u >= 0 && u <= f.L && (!best || t < best.t)) best = { t, f, n: f.n, c: texel(f.u0 + u).c }; } return best; }
+
+const INFO = {
+1: { tab: '1. 공용 격자', title: '메시를 한 격자에 복셀로 채우면', hint: '경사면 각도를 바꿔 보세요',
+    desc: '<p><b class="o">회색 선</b>이 원래 메시입니다. <b class="n">하늘색 칸</b>은 중심이 메시 안에 들어온 격자 칸입니다.</p><p>바닥·벽·지붕은 격자와 나란해서 평평합니다. 경사면은 같은 격자를 쓰기 때문에 <b class="r">빨간 계단</b>이 됩니다.</p>',
+    f: '칸 (x, y)를 채움 = 칸 중심이 메시 안쪽', leg: [['mesh', '원래 메시'], ['vox', '채운 격자 칸'], ['bad', '경사면에 생긴 계단']] },
+2: { tab: '2. 변위 매핑', title: '면을 잘게 나눠 높이만큼 밀면', hint: '변위 세기를 올려 모서리를 보세요',
+    desc: '<p><b class="t">초록 선</b>은 <b class="o">회색 메시</b>를 잘게 나눈 점을 변위 맵 높이만큼 면의 바깥으로 민 결과입니다. 경사면에서도 돌이 면을 따라 놓입니다.</p><p>모서리에서는 두 면이 서로 다른 방향으로 밀립니다. 지붕 양 끝의 <b class="r">빨간 점선</b>만큼 표면이 벌어집니다.</p><p>표면은 매끈한 곡선이라 아직 블록 모양이 아닙니다.</p>',
+    f: 'P′ = P + 면 법선 × 높이(u) × 세기', leg: [['mesh', '원래 메시'], ['exact', '밀어낸 표면'], ['bad', '벌어진 모서리', 1]] },
+3: { tab: '3. 복셀로 반올림', title: '높이를 복셀 개수로 반올림하기', hint: '칸을 누르거나 슬라이더로 고르세요',
+    desc: '<p>면을 따라 복셀 폭으로 칸을 나누고, 칸 중심의 <b class="t">초록 높이</b>를 가장 가까운 정수로 반올림해 <b class="n">복셀</b>을 쌓습니다.</p><p>격자가 면마다 따로 있으므로 경사면의 복셀도 <b>경사를 따라 기울어</b> 놓입니다. 1단계의 계단이 없습니다.</p><p>지붕 양 끝에는 두 면의 칸이 모두 닿지 않는 <b class="r">빨간 빈틈</b>이 남습니다.</p>',
+    f: 'i = floor(u / 복셀 크기)\n개수 = round(높이(칸 중심) × 세기)', leg: [['mesh', '원래 메시'], ['exact', '반올림 전 높이'], ['ray', '고른 칸'], ['bad', '비어 있는 모서리']] },
+4: { tab: '4. 모서리 잇기', title: '모서리의 이등분선까지 칸을 늘리기', hint: '모서리 잇기를 껐다 켜 보세요',
+    desc: '<p><b class="m">보라 점선</b>은 맞닿은 두 면의 가운데를 지나는 이등분선입니다.</p><p>지붕 양 끝에서는 두 면의 칸을 이 선까지 <b>늘립니다</b>. 늘린 칸은 두 면이 같은 개수를 쓰므로 <b class="n">밝은 칸</b>끼리 선 위에서 만납니다.</p><p>벽과 경사면 아래에서는 반대로, 서로 겹치는 칸을 이 선에서 <b>잘라냅니다</b>.</p>',
+    f: '이등분선 방향 = normalize(법선A + 법선B)\n면 A의 칸 = A 쪽에 있는 조각만 남김\n늘린 칸의 개수 = max(A 끝 칸, B 첫 칸)', leg: [['mesh', '원래 메시'], ['cut', '이등분선', 1], ['vox', '늘린 칸'], ['bad', '비어 있는 모서리']] },
+5: { tab: '5. 법선과 조명', title: '반올림으로 사라진 결을 빛으로 살리기', hint: '주황 광원을 끌어 보세요',
+    desc: '<p><b class="ray y">노란 선</b>은 칸마다 조명 계산에 쓰는 법선입니다. 복셀 윗면의 밝기가 이 방향과 <b class="l">광원</b> 방향으로 정해집니다.</p><p>스위치를 <b>켜면</b> 반올림하기 전 높이의 기울기로 법선이 기웁니다. 복셀 하나보다 얕은 결도 아래 띠에 명암으로 나타납니다.</p><p><b>끄면</b> 법선이 모두 면과 수직이라, 같은 면의 돌이 거의 같은 밝기가 됩니다.</p>',
+    f: '기울기 = d(반올림 전 높이) / du\n법선 = normalize(면 법선 − 면 방향 × 기울기)\n밝기 = max(0, dot(법선, 광원 방향))', leg: [['ray', '조명용 법선'], ['light', '광원'], ['mesh', '원래 메시']] },
+6: { tab: '6. 시선으로 그리기', title: '셸 안에서 칸을 하나씩 건너가기', hint: '+1 칸을 누르거나 카메라를 끌어 보세요',
+    desc: '<p><b class="m">보라 점선</b>은 메시를 최대 변위만큼 부풀린 셸입니다. 복셀은 모두 이 안에 있으므로 시선은 셸에 들어간 뒤부터 확인합니다.</p><p><b class="y">노란 칸</b>은 시선이 지나간 빈 칸이고, <b class="n">하늘색 칸</b>은 처음 만난 복셀입니다. 면이 바뀌면 칸의 방향도 그 면에 맞춰 바뀝니다.</p><p>아래 띠에서 메시 밖으로 나온 돌이 <b>배경 픽셀까지</b> 덮는 것을 확인할 수 있습니다.</p>',
+    f: '칸 (i, j) = 시선이 셸에 들어간 곳\n반복:\n  j < 개수[i] 이면 만남\n  더 가까운 칸 경계로 한 칸 이동', leg: [['cut', '셸', 1], ['ray', '시선과 지나간 칸'], ['vox', '처음 만난 복셀'], ['mesh', '원래 메시']] },
+7: { tab: '7. 충돌과 총알', title: '걷기는 메시로, 총알은 복셀로', hint: '분홍 공과 주황 조준점을 끌어 보세요',
+    desc: '<p><b class="s">분홍 공</b>은 플레이어의 충돌체입니다. <b class="o">회색 메시</b>에만 부딪히므로 돌 하나하나에 걸리지 않고 움직입니다. 대신 튀어나온 복셀에는 조금 묻힙니다.</p><p><b class="l">주황 선</b>은 총알입니다. 스위치를 <b>켜면</b> 6단계와 같은 방법으로 복셀 표면에 맞고, <b>끄면</b> 복셀을 뚫고 회색 메시에 맞습니다.</p>',
+    f: '이동·물리: 원래 삼각형 메시\n총알: 셸 안에서 칸 단위 탐색', leg: [['ball', '플레이어 충돌체'], ['mesh', '충돌에 쓰는 메시'], ['light', '총알'], ['bad', '공에 겹친 복셀']] },
+8: { tab: '8. 비교', title: '같은 메시에 네 방식 적용', hint: '각도와 세기를 바꾸면 네 그림이 함께 바뀝니다',
+    desc: '<p>지붕과 경사면 부근을 같은 배율로 그렸습니다. <b class="r">빨간 표시</b>는 그 방식에서 어긋난 곳입니다.</p><p><b>공용 격자</b>는 경사면이 계단이 되고, <b>변위 매핑</b>은 모서리가 벌어집니다. <b>시차 매핑</b>은 요철이 메시 안쪽에만 보이고 윤곽은 직선입니다.</p><p><b>복셀 변위</b>는 경사를 따라 블록이 놓이고 윤곽과 모서리까지 이어집니다.</p>',
+    f: '', leg: [['mesh', '원래 메시'], ['bad', '계단, 빈틈, 평평한 윤곽']] }
+};
+
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, align) { g.font = '600 11px ' + FONT; g.textAlign = align || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); }
+function pen(g, X, Y) {
+    const path = (p, close) => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(X(q.x), Y(q.y)) : g.moveTo(X(q.x), Y(q.y))); if (close) g.closePath(); };
+    return {
+        poly(p, fill, stroke, lw) { path(p, true); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1; g.stroke(); } },
+        line(p, col, lw, dash) { path(p); g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = lw || 1; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); },
+        dot(p, r, col) { g.beginPath(); g.arc(X(p.x), Y(p.y), r, 0, 7); g.fillStyle = col; g.fill(); },
+        text(s, p, dx, dy, col, al) { label(g, s, X(p.x) + dx, Y(p.y) + dy, col, al); }
+    };
+}
+const shade = (c, k) => { const n = parseInt(c.slice(1), 16), f = q => Math.round(clamp(q * k, 0, 255)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
+const meshPoly = () => [...G.P, v(13, -1), v(-.8, -1)];
+function curve(f, sign) { const p = []; const n = Math.ceil(f.L / .02); for (let i = 0; i <= n; i++) { const u = f.L * i / n, h = exactH(f, u); p.push(loc(f, u, (sign < 0 ? h - S.amp : h) * S.vs)); } return p; }
+function gaps() { // 2단계: 면을 따로 밀었을 때 모서리 양쪽 끝점 (돌 경계에 걸리지 않게 끝 칸의 높이를 쓴다)
+    const r = []; G.faces.forEach((f, k) => { if (!f.cvx1) return; const q = G.faces[k + 1], a = loc(f, f.L, exactH(f, f.L) * S.vs), b = loc(q, 0, exactH(q, 0) * S.vs); r.push({ a, b, d: Math.hypot(a.x - b.x, a.y - b.y) / S.vs }); }); return r;
+}
+function gridCells() {
+    const out = [], s = S.vs; let steps = 0, prev = null;
+    for (let i = 0; i * s < WW; i++) for (let j = 0; j * s < WH; j++) {
+        if (!solidMesh((i + .5) * s, (j + .5) * s)) continue;
+        const up = !solidMesh((i + .5) * s, (j + 1.5) * s), rt = !solidMesh((i + 1.5) * s, (j + .5) * s), lf = !solidMesh((i - .5) * s, (j + .5) * s);
+        const edge = up || rt || lf, slope = edge && (i + .5) * s > G.x2 && (i + .5) * s < G.x3 && (j + .5) * s > G.F;
+        if (slope && up) { if (prev !== null && prev !== j) steps++; prev = j; }
+        out.push({ i, j, edge, slope, up, rt });
+    }
+    return { out, steps };
+}
+function wedge(k) { // 이등분선까지 늘리지 않았을 때 비는 쐐기 영역
+    const a = G.faces[k], b = G.faces[k + 1], H = cornerQ(k) * S.vs; if (!H) return null;
+    const m = norm(v(a.n.x + b.n.x, a.n.y + b.n.y)), l = H / dot(m, a.n);
+    return [a.b, loc(a, a.L, H), add(a.b, m, l), loc(b, 0, H)];
+}
+function drawCells(P, list, o) { for (const c of list) P.poly(c.p, shade(c.c, o && o.k ? o.k(c) : (c.top ? 1.05 : .78)), o && o.hi && c.extra ? C.vox : 'rgba(2,6,23,.55)', o && o.hi && c.extra ? 1.3 : .8); }
+
+let view = {};
+const light01 = (f, i, exact) => {
+    const u = (i + .5) * S.vs, top = loc(f, u, colQ(f, i, true) * S.vs); let n = f.n;
+    if (exact) { const e = S.vs * .5, g = (exactH(f, u + e) - exactH(f, u - e)) * S.vs / (2 * e); n = norm(add(f.n, f.t, -clamp(g, -2.5, 2.5))); }
+    return { n, top, b: Math.max(0, dot(n, norm(sub(S.light, top)))) };
+};
+function drawMain() {
+    const { g, w, h } = setup($('cv'));
+    if (S.stage === 8) return drawCompare(g, w, h);
+    const k = w / WW, oy = Math.max(0, h - WH * k) / 2, X = x => x * k, Y = y => h - oy - y * k, P = pen(g, X, Y), st = S.stage; view = { k, oy, h };
+    const meshLine = () => P.line(G.P, C.mesh, 2.4, st >= 3 ? [6, 4] : null);
+    if (st === 1) {
+        const gc = gridCells();
+        for (const c of gc.out) { const p = [v(c.i * S.vs, c.j * S.vs), v((c.i + 1) * S.vs, c.j * S.vs), v((c.i + 1) * S.vs, (c.j + 1) * S.vs), v(c.i * S.vs, (c.j + 1) * S.vs)]; P.poly(p, c.edge ? '#155e75' : '#0e2a3a', 'rgba(34,211,238,.35)', .8); }
+        for (const c of gc.out) if (c.slope) { const a = c.i * S.vs, b = a + S.vs, t = (c.j + 1) * S.vs; if (c.up) P.line([v(a, t), v(b, t)], C.bad, 2.2); if (c.rt) P.line([v(b, t - S.vs), v(b, t)], C.bad, 2.2); }
+        P.line(G.P, '#e2e8f0', 1.8); P.text('경사면', v((G.x2 + G.x3) / 2, (G.F + G.T) / 2), 26, -22, '#e2e8f0'); return;
+    }
+    P.poly(meshPoly(), '#1e293b');
+    if (st === 2) {
+        for (const f of G.faces) P.poly([...curve(f), f.b, f.a], 'rgba(74,222,128,.16)');
+        meshLine(); for (const f of G.faces) P.line(curve(f), C.exact, 2);
+        gaps().forEach(q => { P.line([q.a, q.b], C.bad, 2.2, [4, 3]); P.dot(q.a, 3.5, C.bad); P.dot(q.b, 3.5, C.bad); if (q.d > .3) P.text('빈틈', v((q.a.x + q.b.x) / 2, (q.a.y + q.b.y) / 2), 0, -18, C.bad, 'center'); });
+        return;
+    }
+    const mitre = st === 3 ? false : st === 4 ? S.mitre : true, cs = cells(mitre);
+    if (st <= 4 && !mitre) for (const f of G.faces) if (f.cvx1) { const q = wedge(f.k); if (q) P.poly(q, 'rgba(248,113,113,.3)', C.bad, 1.5); }
+    if (st === 5) drawCells(P, cs.out, { k: c => c.top ? .18 + 1.05 * light01(c.f, c.i, S.norm).b : .3 }); else drawCells(P, cs.out, { hi: st === 4 && S.mitre });
+    meshLine();
+    if (st === 3) {
+        for (const f of G.faces) P.line(curve(f), C.exact, 1.4);
+        const c = G.cols[S.col], u = Math.min((c.i + .5) * S.vs, c.f.L), q = plainQ(c.f, c.i), eh = exactH(c.f, u), u1 = Math.min((c.i + 1) * S.vs, c.f.L);
+        P.poly([loc(c.f, c.i * S.vs, 0), loc(c.f, u1, 0), loc(c.f, u1, q * S.vs), loc(c.f, c.i * S.vs, q * S.vs)], 'rgba(250,204,21,.25)', C.ray, 2.2);
+        const e = loc(c.f, u, eh * S.vs); P.dot(e, 4, C.exact); const o = loc(c.f, u, Math.max(q, eh) * S.vs); P.text(eh.toFixed(2) + ' → ' + q, o, c.f.n.x * 34, -c.f.n.y * 16 - 4, C.ray, 'center');
+    }
+    if (st === 4) for (const f of G.faces) if (f.s1) { const q = G.faces[f.k + 1], m = norm(v(f.n.x + q.n.x, f.n.y + q.n.y)), l = (S.amp + 1.2) * S.vs / dot(m, f.n); P.line([f.b, add(f.b, m, l)], C.cut, 2, [5, 4]); P.text(f.cvx1 ? '늘림' : '잘라냄', add(f.b, m, l), m.x * 20, -m.y * 12, C.cut, 'center'); }
+    if (st === 5) {
+        for (const f of G.faces) { const n = Math.ceil(f.L / S.vs - 1e-6); for (let i = 0; i < n; i++) { const q = light01(f, i, S.norm); P.line([q.top, add(q.top, q.n, .24)], C.ray, 1.3); } }
+        P.dot(S.light, 9, C.light); P.text('광원', S.light, 0, -18, C.light, 'center');
+    }
+    if (st === 6) {
+        const K = camera(), d = dirOf(K, S.ray), rec = [], hit = trace(K.c, d, rec), n = Math.min(S.show, rec.length), H = Math.ceil(S.amp) * S.vs;
+        const outer = G.faces.map((f, i) => { const q = G.faces[i + 1]; if (!q) return loc(f, f.L, H); const m = norm(v(f.n.x + q.n.x, f.n.y + q.n.y)); return add(f.b, m, H / dot(m, f.n)); });
+        P.line([loc(G.faces[0], 0, H), ...outer], C.cut, 1.6, [5, 4]);
+        for (const q of rec.slice(0, n)) { const s = S.vs, p = region(q.f, [loc(q.f, q.i * s, q.j * s), loc(q.f, (q.i + 1) * s, q.j * s), loc(q.f, (q.i + 1) * s, (q.j + 1) * s), loc(q.f, q.i * s, (q.j + 1) * s)]); if (p.length > 2) P.poly(p, q.hit ? 'rgba(34,211,238,.55)' : 'rgba(250,204,21,.28)', q.hit ? C.vox : C.ray, 1.6); }
+        const done = n === rec.length, end = done ? (hit ? add(K.c, d, hit.t) : add(K.c, d, 14)) : add(K.c, d, rec[n - 1].t); P.line([K.c, end], C.ray, 1.8);
+        if (done && hit) P.dot(end, 4.5, C.vox);
+        P.dot(K.c, 9, '#e0f2fe'); P.line([K.c, add(K.c, K.f, .45)], '#e0f2fe', 4); P.text('카메라', K.c, 0, -18, '#e0f2fe', 'center');
+    }
+    if (st === 7) {
+        const b = ballPos(); let sunk = 0;
+        for (const c of cs.out) { const m = v(c.p.reduce((a, q) => a + q.x, 0) / c.p.length, c.p.reduce((a, q) => a + q.y, 0) / c.p.length); if (Math.hypot(m.x - b.x, m.y - b.y) < RB) P.poly(c.p, 'rgba(248,113,113,.55)', C.bad, 1); }
+        g.beginPath(); g.arc(X(b.x), Y(b.y), RB * k, 0, 7); g.fillStyle = 'rgba(244,114,182,.22)'; g.fill(); g.strokeStyle = C.ball; g.lineWidth = 2.4; g.stroke(); P.text('플레이어', b, 0, -RB * k - 12, C.ball, 'center');
+        const q = bullet(); P.line([b, q.end], C.light, 2); P.dot(q.end, 5.5, C.light); P.line([v(S.aim.x - .16, S.aim.y), v(S.aim.x + .16, S.aim.y)], C.light, 1.6); P.line([v(S.aim.x, S.aim.y - .16), v(S.aim.x, S.aim.y + .16)], C.light, 1.6); P.text('조준', S.aim, 12, -12, C.light);
+    }
+}
+const RB = .42;
+function ballPos() { // 메시 위에 놓인 원의 중심
+    let y = -1; for (const f of G.faces) for (let u = 0; u <= f.L; u += .02) { const p = loc(f, u, 0), dx = p.x - S.ball; if (Math.abs(dx) < RB) y = Math.max(y, p.y + Math.sqrt(RB * RB - dx * dx)); }
+    return v(S.ball, y);
+}
+function bullet() { const o = ballPos(), d = norm(sub(S.aim, o)), a = trace(o, d), m = traceMesh(o, d), q = S.bullet ? a : m; return { end: add(o, d, q ? q.t : 14), a, m }; }
+
+function drawCompare(g, w, h) {
+    const two = w > 520, cw = two ? w / 2 : w, ch = two ? h / 2 : h / 4, x0 = 4.2, x1 = Math.max(7.9, G.x3 + .5), k = Math.min(cw / (x1 - x0), ch / 3.9);
+    [['공용 격자', 0], ['변위 매핑', 1], ['시차 매핑', 2], ['복셀 변위', 3]].forEach(([name, m], q) => {
+        const ox = two ? (q % 2) * cw : 0, oy = (two ? (q >> 1) : q) * ch, X = x => ox + cw / 2 + (x - (x0 + x1) / 2) * k, Y = y => oy + ch - 6 - (y - .35) * k, P = pen(g, X, Y);
+        g.save(); g.beginPath(); g.rect(ox + 1, oy + 1, cw - 2, ch - 2); g.clip();
+        if (m === 0) {
+            const gc = gridCells(); for (const c of gc.out) { const a = c.i * S.vs, b = c.j * S.vs, s = S.vs; P.poly([v(a, b), v(a + s, b), v(a + s, b + s), v(a, b + s)], c.edge ? '#7d8791' : '#334155', 'rgba(2,6,23,.5)', .7); }
+            for (const c of gc.out) if (c.slope) { const a = c.i * S.vs, b = a + S.vs, t = (c.j + 1) * S.vs; if (c.up) P.line([v(a, t), v(b, t)], C.bad, 1.8); if (c.rt) P.line([v(b, t - S.vs), v(b, t)], C.bad, 1.8); }
+        } else {
+            P.poly(meshPoly(), '#1e293b');
+            if (m === 1) { for (const f of G.faces) { const n = Math.ceil(f.L / .05); for (let i = 0; i < n; i++) { const a = f.L * i / n, b = f.L * (i + 1) / n; P.poly([loc(f, a, 0), loc(f, b, 0), loc(f, b, exactH(f, b) * S.vs), loc(f, a, exactH(f, a) * S.vs)], texel(f.u0 + a).c); } } gaps().forEach(q2 => { P.line([q2.a, q2.b], C.bad, 2.2, [4, 3]); }); }
+            if (m === 2) { for (const f of G.faces) { const n = Math.ceil(f.L / .05); for (let i = 0; i < n; i++) { const a = f.L * i / n, b = f.L * (i + 1) / n; P.poly([loc(f, a, -S.amp * S.vs), loc(f, b, -S.amp * S.vs), loc(f, b, (exactH(f, b) - S.amp) * S.vs), loc(f, a, (exactH(f, a) - S.amp) * S.vs)], shade(texel(f.u0 + a).c, .8)); } } P.line(G.P, C.bad, 2.2); }
+            if (m === 3) drawCells(P, cells(true).out);
+        }
+        if (m !== 2) P.line(G.P, C.mesh, 1.6, [5, 4]);
+        g.restore(); g.strokeStyle = '#1e293b'; g.lineWidth = 1; g.strokeRect(ox + .5, oy + .5, cw - 1, ch - 1); label(g, name, ox + 10, oy + 15, '#e2e8f0');
+    });
+}
+function drawStrip() {
+    const st = S.stage, on = st === 5 || st === 6; $('strip-panel').hidden = !on; if (!on) return;
+    const { g, w, h } = setup($('strip')), rh = h / 2;
+    const row = (q, name, n, col) => { const bw = w / n; for (let i = 0; i < n; i++) { g.fillStyle = col(i); g.fillRect(i * bw, q * rh + 20, bw + .6, rh - 26); } label(g, name, 2, q * rh + 10, '#cbd5e1'); };
+    if (st === 5) {
+        $('strip-title').textContent = '칸마다 계산된 밝기'; $('strip-sub').textContent = '왼쪽 바닥부터 오른쪽 바닥까지 펼친 순서';
+        [false, true].forEach((e, q) => row(q, e ? '반올림 전 높이로 계산한 법선' : '면의 법선만 사용', G.cols.length, i => { const c = G.cols[i], b = light01(c.f, c.i, e).b, z = Math.round(20 + 225 * b); return `rgb(${z},${z},${z})`; }));
+    } else {
+        $('strip-title').textContent = '카메라 화면 한 줄'; $('strip-sub').textContent = '왼쪽 = 화면 아래, 오른쪽 = 화면 위';
+        const K = camera(), L = norm(v(-.45, .85)), sky = '#1d3a5f', col = (q, k) => q ? shade(q.c, .35 + .75 * Math.max(0, dot(q.n, L))) : sky;
+        row(0, '원래 메시만', NR, i => col(traceMesh(K.c, dirOf(K, i)))); row(1, '복셀 변위', NR, i => col(trace(K.c, dirOf(K, i))));
+        g.strokeStyle = C.ray; g.lineWidth = 1.5; g.strokeRect(S.ray * w / NR - .5, 19, w / NR + 1, h - 24);
+    }
+}
+function read() {
+    const st = S.stage, rows = []; let t = '';
+    if (st === 1) { const q = gridCells(); t = '격자에 맞춘 결과'; rows.push(['경사면의 계단 수', q.steps], ['계단 하나의 높이', '복셀 1개'], ['채운 칸', q.out.length]); }
+    if (st === 2) { const q = gaps(); t = '모서리와 정점'; rows.push(['지붕 왼쪽 빈틈', q[0].d.toFixed(2) + ' 복셀'], ['지붕 오른쪽 빈틈', q[1].d.toFixed(2) + ' 복셀'], ['원래 선분', G.faces.length + '개'], ['복셀 폭마다 나눈 선분', Math.round(G.faces.reduce((a, f) => a + Math.ceil(f.L / S.vs), 0)) + '개']); }
+    if (st === 3) { const c = G.cols[S.col], e = exactH(c.f, Math.min((c.i + .5) * S.vs, c.f.L)), q = plainQ(c.f, c.i); t = '고른 칸'; rows.push(['반올림 전 높이', e.toFixed(2) + ' 복셀'], ['쌓은 복셀', q + '개'], ['반올림으로 사라진 차이', (e - q >= 0 ? '+' : '−') + Math.abs(e - q).toFixed(2) + ' 복셀']); }
+    if (st === 4) { const q = cells(true); t = '모서리에서 바뀐 넓이'; rows.push(['볼록한 모서리의 빈틈', (S.mitre ? 0 : q.fill).toFixed(1) + ' 복셀'], ['이등분선까지 채운 넓이', (S.mitre ? q.fill : 0).toFixed(1) + ' 복셀'], ['오목한 모서리에서 잘라낸 넓이', (S.mitre ? q.cut : 0).toFixed(1) + ' 복셀']); }
+    if (st === 5) { const f = (e) => { const r = G.cols.filter(c => c.f.k === 2).map(c => light01(c.f, c.i, e).b), m = r.reduce((a, b) => a + b, 0) / r.length; return Math.round(Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / r.length) * 100) + '%'; }; t = '지붕 칸들의 밝기 편차'; rows.push(['면의 법선만', f(false)], ['반올림 전 높이', f(true)]); }
+    if (st === 6) { const K = camera(), rec = [], q = trace(K.c, dirOf(K, S.ray), rec); t = '고른 시선'; rows.push(['확인한 칸', Math.min(S.show, rec.length) + ' / ' + rec.length], ['지나간 셸', (rec.shells || 0) + '개'], ['만난 깊이', S.show < rec.length ? '탐색 중' : q ? q.t.toFixed(2) : '배경']); let n = 0; for (let i = 0; i < NR; i++) { const d = dirOf(K, i); if (trace(K.c, d) && !traceMesh(K.c, d)) n++; } rows.push(['메시 밖 윤곽 픽셀', n + '개']); }
+    if (st === 7) { const q = bullet(); t = '총알이 맞은 거리'; rows.push(['변위된 모양', q.a ? q.a.t.toFixed(2) : '맞지 않음'], ['원래 메시', q.m ? q.m.t.toFixed(2) : '맞지 않음'], ['두 거리의 차이', q.a && q.m ? ((q.m.t - q.a.t) / S.vs).toFixed(1) + ' 복셀' : '-']); }
+    $('read-panel').hidden = !rows.length; $('read-title').textContent = t; $('read').innerHTML = rows.map(r => `<dt>${r[0]}</dt><dd class="num">${r[1]}</dd>`).join('');
+    $('table-panel').hidden = st !== 8;
+    if (st === 8) { const s = gridCells().steps, gp = gaps().reduce((a, q) => Math.max(a, q.d), 0).toFixed(1); $('tbody').innerHTML = [['공용 격자', s + '개', '없음', '격자 모양'], ['변위 매핑', '없음', gp + ' 복셀', '매끈함'], ['시차 매핑', '없음', '없음', '없음'], ['복셀 변위', '없음', '없음', '블록 모양']].map(r => '<tr>' + r.map(q => `<td>${q}</td>`).join('') + '</tr>').join(''); }
+}
+let queued = false;
+function render() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; build(); drawMain(); drawStrip(); read(); labels(); }); }
+function labels() { $('v-ang').textContent = S.ang + '°'; $('v-amp').textContent = S.amp.toFixed(2) + ' 복셀'; $('v-vs').textContent = S.vs.toFixed(2); $('v-col').textContent = S.col; $('v-ray').textContent = S.ray; for (const k of ['ang', 'amp', 'vs', 'col', 'ray']) $(k).value = S[k]; }
+function stage(n) {
+    S.stage = n; S.show = 999; const I = INFO[n];
+    $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f; $('formula').hidden = !I.f; $('hint').textContent = I.hint;
+    $('main-title').textContent = n === 8 ? '지붕과 경사면 확대' : '메시 단면'; $('wrap-main').classList.toggle('tall', n === 8);
+    $('legend').innerHTML = I.leg.map(l => `<span><i class="${l[2] ? 'dash' : ''}" style="border-color:${C[l[0]]}"></i>${l[1]}</span>`).join('');
+    document.querySelectorAll('[data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(n)); });
+    [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === n); b.tabIndex = i + 1 === n ? 0 : -1; }); render();
+}
+Object.keys(INFO).forEach(n => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = INFO[n].tab; b.onclick = () => stage(+n); $('tabs').append(b); });
+$('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = clamp(S.stage + d, 1, 8); stage(n); $('tabs').children[n - 1].focus(); } });
+for (const k of ['ang', 'amp', 'vs', 'col', 'ray']) $(k).addEventListener('input', e => { S[k] = +e.target.value; if (k === 'ray') S.show = 999; render(); });
+$('t-mitre').onchange = e => { S.mitre = e.target.checked; render(); }; $('t-norm').onchange = e => { S.norm = e.target.checked; render(); }; $('t-bullet').onchange = e => { S.bullet = e.target.checked; render(); };
+const recLen = () => { const K = camera(), r = []; trace(K.c, dirOf(K, S.ray), r); return r.length; };
+$('b-first').onclick = () => { S.show = 1; render(); }; $('b-next').onclick = () => { const n = recLen(); S.show = S.show >= n ? 1 : S.show + 1; render(); }; $('b-all').onclick = () => { S.show = 999; render(); };
+let drag = null; const cv = $('cv');
+const pos = e => { const r = cv.getBoundingClientRect(); return v((e.clientX - r.left) / view.k, (view.h - view.oy - (e.clientY - r.top)) / view.k); };
+const near = (a, b, r) => Math.hypot(a.x - b.x, a.y - b.y) < r;
+function move(p) {
+    if (drag === 'cam') S.cam = v(clamp(p.x, .2, 11.8), clamp(p.y, 3.95, 5.1)); if (drag === 'light') S.light = v(clamp(p.x, .2, 11.8), clamp(p.y, 4.1, 5.1)); if (drag === 'ball') S.ball = clamp(p.x, .5, 11.5); if (drag === 'aim') S.aim = v(clamp(p.x, .2, 11.8), clamp(p.y, .2, 5.1));
+    if (drag === 'col') { let b = 1e9; G.cols.forEach((c, i) => { const q = loc(c.f, (c.i + .5) * S.vs, .2), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < b) { b = d; S.col = i; } }); }
+    if (drag === 'ray') { const K = camera(), q = sub(p, K.c), z = dot(q, K.f); if (z > .1) S.ray = clamp(Math.floor((dot(q, K.r) / z / Math.tan(33 * Math.PI / 180) + 1) / 2 * NR), 0, NR - 1); S.show = 999; }
+}
+cv.addEventListener('pointerdown', e => { const p = pos(e), st = S.stage; drag = st === 3 ? 'col' : st === 5 ? 'light' : st === 6 ? (near(p, S.cam, .5) ? 'cam' : 'ray') : st === 7 ? (near(p, ballPos(), .6) ? 'ball' : 'aim') : null; if (!drag) return; cv.setPointerCapture(e.pointerId); move(p); render(); });
+cv.addEventListener('pointermove', e => { if (drag) { move(pos(e)); render(); } });
+cv.addEventListener('pointerup', () => { drag = null; }); cv.addEventListener('pointercancel', () => { drag = null; });
+window.addEventListener('resize', render);
+stage(1);
+})();
+</script>
+</body>
+</html>
