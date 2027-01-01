@@ -8,7 +8,7 @@
 
 ## 1. 저장소 구조 및 문서의 이중 역할
 
-- `index.html`: 메인 문서 목차 페이지 (주제별 목록, 검색, 문서 관계 그래프)
+- `index.html`: 메인 문서 목차 페이지 (주제별 목록, 참고 링크, 검색, 문서 관계 그래프)
 - `<name>.html`: **사람용 인터랙티브 학습/시각화 문서** (단일 HTML 파일)
 - `agents/<name>.md`: **AI 에이전트용 실전 구현 기술 명세서** (Raw Markdown)
 - `.nojekyll`: GitHub Pages가 `.md` 파일을 임의 변환하지 않고 원본 그대로 서빙하도록 유지하는 필수 파일 (삭제 금지)
@@ -91,6 +91,40 @@
 
 - 주제어는 **기존 단어를 먼저 재사용**하세요: `높이맵`, `깊이 버퍼`, `프리즘 셸`, `자체 그림자`, `복셀`, `간접광`, `격자 시뮬레이션`, `바뀐 곳만 갱신`, `카메라를 따르는 격자`. 문서가 실제로 다루는 내용만 답니다.
 - 맞는 주제가 없을 때만 새 `<section class="topic" data-topic="영문 id" style="--c: 색상">`을 기존 묶음과 같은 구조로 추가합니다.
+
+### 3.2 참고 링크 추가
+
+문서가 아닌 외부 사이트는 `index.html`의 `<section class="topic" data-topic="links">` 안 `<ul>`에 추가합니다. 검색, 필터, 그래프에 자동으로 반영됩니다. **추가하기 전에 사이트를 직접 열어** 제목과 내용을 확인하세요.
+
+```html
+<li data-id="link-<영문 이름>" data-short="그래프에 쓸 짧은 이름" data-related="<이어지는 문서 name>"
+    data-keywords="검색용 다른 표기">
+    <article class="post-card">
+        <a class="post-main-link" href="https://..." target="_blank" rel="noopener noreferrer">
+            <div class="post-top">
+                <span class="post-title">사이트 제목</span>
+                <span class="post-file">도메인 ↗</span>
+            </div>
+            <p class="post-desc">무엇이 있는 사이트인지 한 줄 (한국어가 아니면 언어 표기)</p>
+            <p class="post-when"><b>이럴 때</b> 이 링크가 필요한 상황</p>
+        </a>
+        <p class="jumps">
+            <b>바로가기</b>
+            <a href="https://..." target="_blank" rel="noopener noreferrer">자주 볼 하위 페이지</a>
+        </p>
+        <div class="card-footer">
+            <div class="tags">
+                <span class="tag">주제어</span>
+            </div>
+        </div>
+    </article>
+</li>
+```
+
+- `data-related`에는 사이트가 **실제로 같은 기법을 다루는** 문서만 적습니다. 그래프에 점선으로 이어집니다. 없으면 속성을 생략하세요. 이어진 곳이 없는 링크는 목록에만 나옵니다.
+- 링크끼리 쓰는 주제어는 `셰이더 배우기`, `노이즈`와 엔진 이름(`Unity`, `Godot`)을 먼저 재사용합니다.
+- `.jumps`는 큰 사이트에서 자주 볼 페이지가 있을 때만 넣습니다.
+- 링크는 아래 4절의 문서 목록 표에 넣지 않습니다.
 
 ---
 

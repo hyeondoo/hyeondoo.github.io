@@ -282,6 +282,9 @@
         .node.con text { font-size: 12px; fill: #a9b7ca; }
         .node.doc circle { fill: var(--c); }
         .node.con circle { fill: #64748b; }
+        .node.link circle { fill: #0d1526; stroke: var(--c); stroke-width: 2.5; }
+        .node.link text { font-size: 13px; font-weight: 500; fill: #cbd5e1; }
+        .edge.ref { stroke: #94a3b8; stroke-width: 1.4; stroke-dasharray: 2 5; stroke-linecap: round; }
         .node:hover text, .node.sel text { fill: var(--accent); }
         .node.sel circle { fill: var(--accent); }
         .node:focus, .node:focus-visible { outline: none; }
@@ -302,6 +305,7 @@
         .graph-key span { display: inline-flex; align-items: center; gap: 7px; }
         .k-doc { width: 12px; height: 12px; border-radius: 50%; background: #cbd5e1; }
         .k-tag { width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+        .k-link { width: 12px; height: 12px; border: 2.5px solid #cbd5e1; border-radius: 50%; }
         .k-rel { width: 18px; border-top: 2px solid #a78bfa; }
 
         .status { display: flex; align-items: center; gap: 12px; margin-top: 20px; font-size: 0.9rem; }
@@ -327,6 +331,9 @@
         .post-desc, .post-when { word-break: keep-all; }
         .post-when { margin-top: 6px; font-size: 0.92rem; color: var(--text); }
         .post-when b { margin-right: 6px; font-size: 0.82rem; font-weight: 600; color: var(--c); }
+        .jumps { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 10px; font-size: 0.88rem; }
+        .jumps b { font-size: 0.82rem; font-weight: 600; color: var(--c); }
+        .jumps a { color: var(--accent); text-underline-offset: 3px; }
         .post-card.hit { border-color: var(--c); background: var(--surface-hover); }
         button.tag { font-family: inherit; line-height: inherit; border: 0; cursor: pointer; }
         button.tag:hover { background: rgba(56, 189, 248, 0.22); }
@@ -354,7 +361,7 @@
         </header>
 
         <div class="finder" id="finder" hidden>
-            <input type="search" id="q" placeholder="문서 찾기 (예: 시차, GI, greedy)" aria-label="문서 찾기" autocomplete="off">
+            <input type="search" id="q" placeholder="문서와 링크 찾기 (예: 시차, GI, unity)" aria-label="문서 찾기" autocomplete="off">
             <div class="chips" id="chips" role="group" aria-label="주제로 거르기"></div>
         </div>
 
@@ -364,6 +371,7 @@
                 <span><i class="k-doc"></i>문서 (누르면 열림)</span>
                 <span><i class="k-tag"></i>주제어 (누르면 거르기)</span>
                 <span><i class="k-rel"></i>명세서가 서로 안내하는 문서</span>
+                <span><i class="k-link"></i>참고 링크와 관련 문서 (누르면 새 탭)</span>
             </p>
         </section>
 
@@ -581,6 +589,71 @@
                     </li>
                 </ul>
             </section>
+            <!-- 참고 링크: 외부 사이트. 새 링크는 이 <ul>에 <li>를 추가하세요. 형식은 AGENTS.md 3.2절 참고 -->
+            <section class="topic" data-topic="links" style="--c: #cbd5e1" aria-labelledby="t-links">
+                <div class="topic-head">
+                    <h2 id="t-links">참고 링크</h2>
+                    <p>공부하거나 구현할 때 함께 보는 외부 사이트</p>
+                </div>
+                <ul class="post-list">
+                    <li data-id="link-catlikecoding" data-short="Catlike Unity" data-related="river_valley_water silhouette_pom"
+                        data-keywords="unity 유니티 C# csharp shader 셰이더 튜토리얼 tutorial 강좌 jasper flick SRP 렌더 파이프라인 flow map 플로우 맵 parallax 시차 hex map 헥스 맵 noise 노이즈 절차적 메시">
+                        <article class="post-card">
+                            <a class="post-main-link" href="https://catlikecoding.com/unity/tutorials/" target="_blank" rel="noopener noreferrer">
+                                <div class="post-top">
+                                    <span class="post-title">Catlike Coding: Unity 튜토리얼</span>
+                                    <span class="post-file">catlikecoding.com ↗</span>
+                                </div>
+                                <p class="post-desc">C#과 셰이더를 글과 코드로 차근차근 설명하는 튜토리얼 모음 (영어). 오래된 Unity 버전으로 쓴 편도 있음</p>
+                                <p class="post-when"><b>이럴 때</b> 셰이더와 렌더링을 직접 코드를 짜며 기초부터 배울 때</p>
+                            </a>
+                            <p class="jumps">
+                                <b>바로가기</b>
+                                <a href="https://catlikecoding.com/unity/tutorials/flow/" target="_blank" rel="noopener noreferrer">Flow (흐르는 물)</a>
+                                <a href="https://catlikecoding.com/unity/tutorials/rendering/part-20/" target="_blank" rel="noopener noreferrer">Parallax (시차 매핑)</a>
+                                <a href="https://catlikecoding.com/unity/tutorials/rendering/" target="_blank" rel="noopener noreferrer">Rendering</a>
+                                <a href="https://catlikecoding.com/unity/tutorials/custom-srp/" target="_blank" rel="noopener noreferrer">Custom SRP</a>
+                                <a href="https://catlikecoding.com/unity/tutorials/procedural-meshes/" target="_blank" rel="noopener noreferrer">Procedural Meshes</a>
+                                <a href="https://catlikecoding.com/unity/tutorials/pseudorandom-noise/" target="_blank" rel="noopener noreferrer">Pseudorandom Noise</a>
+                            </p>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Unity</span>
+                                    <span class="tag">셰이더 배우기</span>
+                                    <span class="tag">노이즈</span>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                    <li data-id="link-catlikecoding-gpu-patterns" data-short="Catlike Godot 패턴"
+                        data-keywords="godot 고도 shader 셰이더 튜토리얼 tutorial 강좌 jasper flick procedural 절차적 생성 패턴 fractal 프랙털 value noise curl noise 파티클 particle hashing 해시">
+                        <article class="post-card">
+                            <a class="post-main-link" href="https://catlikecoding.com/godot/procedural-gpu-patterns/" target="_blank" rel="noopener noreferrer">
+                                <div class="post-top">
+                                    <span class="post-title">Catlike Coding: Godot Procedural GPU Patterns</span>
+                                    <span class="post-file">catlikecoding.com ↗</span>
+                                </div>
+                                <p class="post-desc">사인파에서 시작해 프랙털, 노이즈, 입자까지 셰이더로 무늬를 만드는 Godot 4 튜토리얼 (영어). 연재 중</p>
+                                <p class="post-when"><b>이럴 때</b> Godot에서 텍스처 없이 셰이더만으로 무늬나 움직임을 만들 때</p>
+                            </a>
+                            <p class="jumps">
+                                <b>바로가기</b>
+                                <a href="https://catlikecoding.com/godot/procedural-gpu-patterns/01-sine-waves/" target="_blank" rel="noopener noreferrer">Sine Waves (1편)</a>
+                                <a href="https://catlikecoding.com/godot/procedural-gpu-patterns/07-value-noise/" target="_blank" rel="noopener noreferrer">Value Noise (7편)</a>
+                                <a href="https://catlikecoding.com/godot/procedural-gpu-patterns/12-curling-particles/" target="_blank" rel="noopener noreferrer">Curling Particles (12편)</a>
+                                <a href="https://catlikecoding.com/godot/introduction/" target="_blank" rel="noopener noreferrer">Introduction (먼저 볼 시리즈)</a>
+                            </p>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">셰이더 배우기</span>
+                                    <span class="tag">노이즈</span>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+            </section>
         </div>
     </main>
 
@@ -595,28 +668,30 @@
         const topics = [...document.querySelectorAll('.topic')].map(el => ({ el, id: el.dataset.topic, name: el.querySelector('h2').textContent, color: el.style.getPropertyValue('--c') }));
         const docs = topics.flatMap(t => [...t.el.querySelectorAll('li[data-id]')].map(li => {
             const tags = [...li.querySelectorAll('.tag')].map(e => e.textContent.trim());
-            return { li, topic: t, id: li.dataset.id, short: li.dataset.short, tags, related: (li.dataset.related || '').split(' ').filter(Boolean), card: li.querySelector('.post-card'), href: li.querySelector('.post-main-link').getAttribute('href'),
-                text: [t.name, li.dataset.keywords, tags.join(' '), ...['.post-title', '.post-file', '.post-desc', '.post-when'].map(q => li.querySelector(q).textContent)].join(' ').toLowerCase() };
+            return { li, topic: t, link: t.id === 'links', id: li.dataset.id, short: li.dataset.short, tags, related: (li.dataset.related || '').split(' ').filter(Boolean), card: li.querySelector('.post-card'), href: li.querySelector('.post-main-link').getAttribute('href'),
+                text: [t.name, li.dataset.keywords, tags.join(' '), ...['.post-title', '.post-file', '.post-desc', '.post-when', '.jumps'].map(q => li.querySelector(q)?.textContent || '')].join(' ').toLowerCase() };
         }));
         const state = { q: '', topic: '', tag: '' };
 
         // ---- 그래프 데이터: 문서 2개 이상이 공유하는 주제어만 점으로 만든다
-        const nodes = docs.map(d => ({ kind: 'doc', key: d.id, label: d.short, doc: d, r: 13 }));
+        const nodes = docs.map(d => ({ kind: d.link ? 'link' : 'doc', key: d.id, label: d.short, doc: d, r: d.link ? 9 : 13 }));
         const byId = new Map(nodes.map(n => [n.key, n])), edges = [];
         for (const tag of new Set(docs.flatMap(d => d.tags))) {
             const own = docs.filter(d => d.tags.includes(tag)); if (own.length < 2) continue;
             const n = { kind: 'con', key: tag, label: tag, r: 5 }; nodes.push(n);
             own.forEach(d => edges.push({ a: byId.get(d.id), b: n, len: 105 }));
         }
-        docs.forEach(d => d.related.forEach(id => byId.has(id) && edges.push({ a: byId.get(d.id), b: byId.get(id), len: 200, rel: true })));
+        docs.forEach(d => d.related.forEach(id => byId.has(id) && edges.push({ a: byId.get(d.id), b: byId.get(id), len: d.link ? 170 : 200, rel: !d.link, ref: d.link })));
+        // 이어진 곳이 없는 참고 링크는 목록에만 두고 그래프에는 그리지 않는다
+        for (const n of nodes.filter(n => n.kind === 'link' && !edges.some(e => e.a === n || e.b === n))) { nodes.splice(nodes.indexOf(n), 1); byId.delete(n.key); }
         nodes.forEach(n => { n.near = new Set([n]); });
         edges.forEach(e => { e.a.near.add(e.b); e.b.near.add(e.a); });
 
         const svg = $('g'), make = (tag, cls, parent) => { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute('class', cls); parent.append(e); return e; };
-        edges.forEach(e => { e.el = make('line', 'edge' + (e.rel ? ' rel' : ''), svg); });
+        edges.forEach(e => { e.el = make('line', 'edge' + (e.rel ? ' rel' : e.ref ? ' ref' : ''), svg); });
         nodes.forEach(n => {
             n.el = make(n.doc ? 'a' : 'g', 'node ' + n.kind, svg);
-            if (n.doc) { n.el.setAttribute('href', n.doc.href); n.el.style.setProperty('--c', n.doc.topic.color); }
+            if (n.doc) { n.el.setAttribute('href', n.doc.href); if (n.doc.link) { n.el.setAttribute('target', '_blank'); n.el.setAttribute('rel', 'noopener noreferrer'); } n.el.style.setProperty('--c', n.doc.topic.color); }
             else { n.el.setAttribute('role', 'button'); n.el.setAttribute('tabindex', '0'); n.el.setAttribute('aria-label', '주제어 ' + n.label); }
             make('circle', 'hitbox', n.el).setAttribute('style', 'fill: transparent; stroke: none'); n.el.firstChild.setAttribute('r', 22);
             make('circle', '', n.el).setAttribute('r', n.r);
@@ -645,6 +720,16 @@
                 n.x = Math.max(n.w / 2 + 8, Math.min(W - n.w / 2 - 8, n.x)); n.y = Math.max(n.r + 10, Math.min(H - n.r - 28, n.y));
             }
         }
+        function separate() { // 남은 겹침만 풀기: 점과 이름표를 합친 상자를 서로 밀어낸다
+            for (let k = 0, hit = true; k < 200 && hit; k++) {
+                hit = false;
+                for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+                    const a = nodes[i], b = nodes[j], ox = (a.w + b.w) / 2 + 4 - Math.abs(a.x - b.x), dy = a.y + a.cy - b.y - b.cy, oy = (a.h + b.h) / 2 + 2 - Math.abs(dy); if (ox <= 0 || oy <= 0) continue; hit = true;
+                    if (ox < oy) { const s = (a.x < b.x ? -1 : 1) * ox * .5; a.x += s; b.x -= s; } else { const s = (dy < 0 ? -1 : 1) * oy * .5; a.y += s; b.y -= s; }
+                }
+                for (const n of nodes) { n.x = Math.max(n.w / 2 + 8, Math.min(W - n.w / 2 - 8, n.x)); n.y = Math.max(n.r + 10, Math.min(H - n.r - 28, n.y)); }
+            }
+        }
         function place() {
             for (const e of edges) { e.el.setAttribute('x1', e.a.x); e.el.setAttribute('y1', e.a.y); e.el.setAttribute('x2', e.b.x); e.el.setAttribute('y2', e.b.y); }
             for (const n of nodes) n.el.setAttribute('transform', `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`);
@@ -655,25 +740,27 @@
             // 항상 같은 모양이 나오도록 주제 순서대로 원 위에서 시작한다
             const ds = nodes.filter(n => n.doc); ds.forEach((n, i) => { const a = Math.PI + i / ds.length * Math.PI * 2; n.x = W / 2 + Math.cos(a) * W * .32; n.y = H / 2 + Math.sin(a) * H * .32; });
             nodes.filter(n => !n.doc).forEach((n, i) => { const o = [...n.near].filter(m => m.doc); n.x = o.reduce((s, m) => s + m.x, 0) / o.length + (i % 3 - 1) * 9; n.y = o.reduce((s, m) => s + m.y, 0) / o.length + (i % 2 ? 9 : -9); });
-            for (let i = 0; i < 700; i++) tick(i < 500 ? 1 : 1 - (i - 500) / 220); place();
+            for (let i = 0; i < 700; i++) tick(i < 500 ? 1 : 1 - (i - 500) / 220); separate(); place();
         }
 
         // ---- 거르기
-        const match = d => (!state.topic || d.topic.id === state.topic) && (!state.tag || d.tags.includes(state.tag)) && state.q.toLowerCase().split(/\s+/).every(w => d.text.includes(w));
+        // 참고 링크는 관련 문서의 주제를 골랐을 때도 함께 보여 준다
+        const inTopic = d => d.topic.id === state.topic || (d.link && docs.some(o => d.related.includes(o.id) && o.topic.id === state.topic));
+        const match = d => (!state.topic || inTopic(d)) && (!state.tag || d.tags.includes(state.tag)) && state.q.toLowerCase().split(/\s+/).every(w => d.text.includes(w));
         let hover = null;
         function paint() {
             const lit = n => hover ? hover.near.has(n) : n.doc ? n.doc.on : n.key === state.tag || [...n.near].some(m => m.doc && m.doc.on);
             nodes.forEach(n => { n.el.classList.toggle('off', !lit(n)); n.el.classList.toggle('sel', n.key === state.tag); if (!n.doc) n.el.setAttribute('aria-pressed', n.key === state.tag); });
             edges.forEach(e => e.el.classList.toggle('off', hover ? e.a !== hover && e.b !== hover : !(lit(e.a) && lit(e.b))));
-            docs.forEach(d => d.card.classList.toggle('hit', !!hover && hover.near.has(byId.get(d.id))));
+            docs.forEach(d => d.card.classList.toggle('hit', !!hover && byId.has(d.id) && hover.near.has(byId.get(d.id))));
         }
         function apply() {
             docs.forEach(d => { d.on = match(d); d.li.hidden = !d.on; });
             topics.forEach(t => { t.el.hidden = !docs.some(d => d.topic === t && d.on); });
             document.querySelectorAll('#chips .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.id === state.topic));
             document.querySelectorAll('button.tag').forEach(b => b.setAttribute('aria-pressed', b.textContent === state.tag));
-            const n = docs.filter(d => d.on).length, why = [state.topic && topics.find(t => t.id === state.topic).name, state.tag, state.q.trim() && `“${state.q.trim()}”`].filter(Boolean);
-            $('status').hidden = !why.length; $('count').textContent = `${why.join(' + ')}: ` + (n ? `문서 ${n}개` : '맞는 문서가 없습니다'); paint();
+            const count = link => docs.filter(d => d.on && d.link === link).length, n = [count(false) && `문서 ${count(false)}개`, count(true) && `링크 ${count(true)}개`].filter(Boolean).join(', '), why = [state.topic && topics.find(t => t.id === state.topic).name, state.tag, state.q.trim() && `“${state.q.trim()}”`].filter(Boolean);
+            $('status').hidden = !why.length; $('count').textContent = `${why.join(' + ')}: ` + (n || '맞는 문서나 링크가 없습니다'); paint();
         }
         const toggle = (k, v) => { state[k] = state[k] === v ? '' : v; hover = null; apply(); };
 
@@ -681,7 +768,7 @@
         document.querySelectorAll('.tag').forEach(e => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tag'; b.textContent = e.textContent.trim(); b.onclick = () => toggle('tag', b.textContent); e.replaceWith(b); });
         $('q').oninput = e => { state.q = e.target.value; apply(); };
         $('reset').onclick = () => { state.q = state.topic = state.tag = $('q').value = ''; apply(); if (matchMedia('(pointer: fine)').matches) $('q').focus(); };
-        docs.forEach(d => { d.card.addEventListener('pointerenter', () => { hover = byId.get(d.id); paint(); d.card.classList.remove('hit'); }); d.card.addEventListener('pointerleave', () => { hover = null; paint(); }); });
+        docs.forEach(d => { d.card.addEventListener('pointerenter', () => { hover = byId.get(d.id) || null; paint(); d.card.classList.remove('hit'); }); d.card.addEventListener('pointerleave', () => { hover = null; paint(); }); });
 
         // ---- 그래프 조작: 올리면 이웃 강조, 끌면 이동, 누르면 열기 또는 거르기
         nodes.forEach(n => {
