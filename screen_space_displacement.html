@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>화면 공간 변위(SSDM)와 깊이 버퍼 단계별 시뮬레이터</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+#wrap-main { padding-bottom: 44.2%; }
+#wrap-buf { padding-bottom: 36%; }
+#wrap-cmp { padding-bottom: 50%; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 62%; } #wrap-buf { padding-bottom: 72%; } #wrap-cmp { padding-bottom: 105%; } }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>화면 공간 변위(SSDM): 깊이 버퍼를 고쳐 평평한 벽에 돌을 세우기</h1>
+        <p>위 그림은 벽을 옆에서 자른 단면, 아래 그림은 그 카메라가 찍은 한 줄짜리 화면과 깊이 버퍼입니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b>벽 단면</b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="카메라와 벽의 단면도"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+        <section class="panel" id="buf-panel">
+            <div class="cap"><b id="buf-title">카메라 화면 한 줄과 깊이 버퍼</b><span>왼쪽 = 화면 아래(가까운 벽), 오른쪽 = 화면 위(먼 배경)</span></div>
+            <div class="wrap" id="wrap-buf"><canvas id="buf" aria-label="픽셀별 깊이 그래프"></canvas></div>
+        </section>
+        <section class="panel" id="cmp-panel" hidden>
+            <div class="cap"><b>같은 카메라에서 본 다섯 결과</b><span>방식마다 위 = 색, 아래 = 깊이(검정이 가까움), 빨강 = 정답과 다른 픽셀</span></div>
+            <div class="wrap" id="wrap-cmp"><canvas id="cmp" aria-label="방식별 결과 비교"></canvas></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel"><h3>조작</h3><div class="ctl">
+            <label class="sl" data-in="1 2 3 4 6"><span>노란 픽셀 고르기 <b class="num" id="v-sel"></b></span><input type="range" id="sel" min="0" max="95" step="1"></label>
+            <label class="sl" data-in="2 3 4 5 6 7"><span>돌 높이 <b class="num" id="v-h"></b></span><input type="range" id="h" min="0" max="1" step="0.05"></label>
+            <label class="sl" data-in="3 7"><span>레이 걸음 수 <b class="num" id="v-steps"></b></span><input type="range" id="steps" min="3" max="40" step="1"></label>
+            <div class="btns" data-in="3"><button id="b-first">처음부터</button><button id="b-next">+1 걸음</button><button id="b-all">끝까지</button></div>
+            <label class="tg" data-in="5"><span>검을 그릴 때 고친 깊이 사용</span><input type="checkbox" id="t-sword" checked></label>
+            <label class="tg" data-in="6"><span>그림자 계산에 고친 깊이 사용</span><input type="checkbox" id="t-shadow" checked></label>
+            <div class="btns"><button id="b-front">정면에 가깝게</button><button id="b-graze">비스듬하게</button><button id="b-shake" data-in="3 4 7" aria-pressed="false">카메라 흔들기</button></div>
+        </div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+        <section class="panel" id="table-panel" hidden><h3>정답과의 차이</h3><div class="tbl"><table><thead><tr><th>방식</th><th>틀린 픽셀</th><th>평균 깊이 오차</th><th>윤곽 픽셀</th></tr></thead><tbody id="tbody"></tbody></table></div></section>
+    </aside>
+</main>
+<div class="foot">
+    <details class="panel">
+        <summary>영상 전체 요약 (13분 30초)</summary>
+        <div class="tbl"><table>
+            <thead><tr><th>구간</th><th>내용</th></tr></thead>
+            <tbody>
+                <tr><td class="num">0:00</td><td>게임에서는 입체적인 돌 옹벽이 3ds Max에서는 거의 평평한 판입니다. 검이 돌 속으로 파고드는 장면을 근거로, 제작자는 이전 추측(실루엣 POM)을 화면 공간 변위로 바꿉니다.</td></tr>
+                <tr><td class="num">1:02</td><td>출시 후 개발자들 사이에서 POM, 일반 변위, 화면 공간 변위로 의견이 갈렸고 개발사는 확인해 주지 않았다고 설명합니다.</td></tr>
+                <tr><td class="num">4:48</td><td><b>깊이 버퍼.</b> 정점은 그대로 두고 높이맵 값으로 픽셀 깊이를 바꿉니다. 시선을 높이맵에 쏘아 돌과 만난 지점의 깊이를 다시 씁니다. → 1~4단계</td></tr>
+                <tr><td class="num">6:25</td><td>장점은 메시 데이터가 작다는 점, 단점은 비스듬한 각도와 빠른 카메라 이동에서 무늬가 떨리는 점입니다. → 3·7단계</td></tr>
+                <tr><td class="num">7:47</td><td><b>높이맵의 역할.</b> 색 텍스처에는 명암을 거의 넣지 않고, 높이맵이 윤곽·틈새 가림·그림자를 정합니다. → 2·6단계</td></tr>
+                <tr><td class="num">10:29</td><td>환경 아티스트에게 주는 조언: 구조 윤곽은 중간 폴리곤으로, 표면은 셰이더로. 높이맵 품질에 시간을 쓰고, 벽은 곡선을 따라 반복되는 모듈로 만듭니다.</td></tr>
+            </tbody></table></div>
+        <p>게임이 이 기법을 쓴다는 내용은 영상 제작자의 분석이며, 개발사가 확인한 사실이 아닙니다. 또 영상이 말하는 "시선 레이 후 깊이 재기록"은 3단계, 2008년 SSDM 논문의 "화면에서 픽셀을 옮기는 방식"은 4단계에 해당해 서로 다릅니다.</p>
+    </details>
+    <p class="src">정리한 영상: <a href="https://www.youtube.com/watch?v=44PT8XRZRGA&t=288s" target="_blank" rel="noopener noreferrer">Next Level Game Art, The "Fake" Geometry of Crimson Desert</a> · 4단계 원리: <a href="https://www.divideconcept.net/papers/SSDM-RL08.pdf" target="_blank" rel="noopener noreferrer">Lobel, SSDM (2008)</a> · <a href="./agents/screen_space_displacement.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const N = 96, WW = 12, WH = 5.3;
+const BASE = 1.9, X0 = 2.2, X1 = 9.0, FLOOR = 0.45, WL = 0.1, WR = 11.85;
+const TAN = Math.tan(46 * Math.PI / 360), EPS = 0.12;
+const C = { orig: '#94a3b8', neu: '#22d3ee', truth: '#4ade80', ray: '#facc15', move: '#a78bfa', bad: '#f87171', sword: '#f472b6', light: '#fb923c' };
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+
+// 돌: [시작, 끝, 높이 비율, 색]
+const STONES = [[2.2,3.1,.72,'#a8917a'],[3.2,4.0,.95,'#8f9aa6'],[4.1,5.25,.68,'#b39b7d'],[5.35,6.1,1,'#98a3ad'],[6.2,7.15,.62,'#a58d72'],[7.25,7.95,.9,'#8c97a3'],[8.05,9.0,.98,'#b7a184']];
+const GAP = .06, GAPCOL = '#4b3f35';
+const stoneAt = x => STONES.find(s => x >= s[0] && x <= s[1]);
+function h01(x) {
+    if (x < X0 || x > X1) return -1;
+    const s = stoneAt(x); if (!s) return GAP;
+    const u = Math.abs(2 * (x - s[0]) / (s[1] - s[0]) - 1);
+    return Math.max(GAP, s[2] * Math.pow(1 - Math.pow(u, 7), .4));
+}
+const LUT = new Float32Array(2049); for (let i = 0; i <= 2048; i++) LUT[i] = h01(X0 + (X1 - X0) * i / 2048);
+const S = { stage: 1, cam: { x: 1.2, y: 4.2 }, h: .6, steps: 10, sel: 52, show: 99, sword: { x: 5.72, y: 2.15 }, light: { x: 10.2, y: 3.3 }, useSword: true, useShadow: true, shake: false };
+const H = x => (x < X0 || x > X1) ? -1 : LUT[Math.round((x - X0) / (X1 - X0) * 2048)] * S.h;
+const colorAt = x => { const s = stoneAt(x); return s ? s[3] : GAPCOL; };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+let camOff = 0;
+function camera() {
+    const c = { x: S.cam.x + camOff, y: S.cam.y }, tx = Math.max(7, c.x + .6), ty = BASE + .1;
+    const l = Math.hypot(tx - c.x, ty - c.y), f = { x: (tx - c.x) / l, y: (ty - c.y) / l };
+    return { c, f, r: { x: -f.y, y: f.x } };
+}
+const sOf = i => (i + .5) / N * 2 - 1;
+// 방향 벡터의 f 성분이 1이므로 레이 매개변수 t가 곧 카메라 깊이 z
+function dirOf(K, s) { return { x: K.f.x + K.r.x * s * TAN, y: K.f.y + K.r.y * s * TAN }; }
+const at = (K, d, t) => ({ x: K.c.x + d.x * t, y: K.c.y + d.y * t });
+function project(K, p) { const dx = p.x - K.c.x, dy = p.y - K.c.y, z = dx * K.f.x + dy * K.f.y; return { z, s: (dx * K.r.x + dy * K.r.y) / (z * TAN) }; }
+function raySeg(o, d, a, b) {
+    const ex = b.x - a.x, ey = b.y - a.y, den = d.x * ey - d.y * ex; if (Math.abs(den) < 1e-9) return Infinity;
+    const t = ((a.x - o.x) * ey - (a.y - o.y) * ex) / den, u = ((a.x - o.x) * d.y - (a.y - o.y) * d.x) / den;
+    return t > 1e-3 && u >= -1e-6 && u <= 1 + 1e-6 ? t : Infinity;
+}
+const v = (x, y) => ({ x, y });
+function basePass(K, d) { // 평평한 메시만 그린 결과
+    const o = K.c, tb = raySeg(o, d, v(X0, BASE), v(X1, BASE));
+    const ts = Math.min(raySeg(o, d, v(X0, FLOOR), v(X0, BASE)), raySeg(o, d, v(X1, FLOOR), v(X1, BASE)));
+    const tf = raySeg(o, d, v(WL, FLOOR), v(WR, FLOOR)), tw = Math.min(raySeg(o, d, v(WR, FLOOR), v(WR, 20)), raySeg(o, d, v(WL, FLOOR), v(WL, 20)), raySeg(o, d, v(WL, 20), v(WR, 20)));
+    const t = Math.min(tb, ts, tf, tw);
+    return { z: t, kind: t === tb ? 'wall' : t === ts ? 'side' : t === tf ? 'floor' : 'back', x: at(K, d, t).x };
+}
+const bgColor = k => k === 'side' ? '#5b4a3c' : k === 'floor' ? '#31503a' : '#35507c';
+function trueHit(K, d, b) { // 진짜 돌 모양과 촘촘히 비교한 정답
+    let p = null;
+    for (let t = .2; t < b.z; t += .012) { const q = at(K, d, t); if (q.y <= BASE + S.h && q.x >= X0 && q.x <= X1 && q.y <= BASE + H(q.x)) { p = { z: t, x: q.x }; break; } }
+    return p;
+}
+function march(K, d, b, steps, rec) {
+    const t0 = Math.max(.05, (BASE + S.h - K.c.y) / d.y), dt = (b.z - t0) / steps; let pt = t0, pd = null;
+    for (let k = 0; k <= steps; k++) {
+        const t = t0 + dt * k, q = at(K, d, t), hh = BASE + Math.max(0, H(q.x)), diff = q.y - hh;
+        if (rec) rec.push({ x: q.x, y: q.y, hit: diff <= 1e-6 });
+        if (diff <= 1e-6) { const tt = pd === null ? t : pt + (t - pt) * pd / (pd - diff); return { z: tt, x: clamp(at(K, d, tt).x, X0, X1) }; }
+        pt = t; pd = diff;
+    }
+    return { z: b.z, x: b.x };
+}
+function swordPoly() { const t = S.sword, ax = -.34, ay = .94, L = 1.75, w = .07; return [v(t.x, t.y), v(t.x + ax * .22 + ay * w, t.y + ay * .22 - ax * w), v(t.x + ax * L + ay * w, t.y + ay * L - ax * w), v(t.x + ax * L - ay * w, t.y + ay * L + ax * w), v(t.x + ax * .22 - ay * w, t.y + ay * .22 + ax * w)]; }
+function shadowed(p) { // 광원 쪽으로 높이맵을 따라가며 막히는지 확인
+    const dx = S.light.x - p.x, dy = S.light.y - p.y, l = Math.hypot(dx, dy);
+    for (let t = .05; t < l; t += .025) { const x = p.x + dx / l * t, y = p.y + dy / l * t; if (y > BASE + S.h) return null; if (y < BASE + H(x) - .012) return v(x, y); }
+    return null;
+}
+function compute() {
+    const K = camera(), R = { K, d: [], base: [], truth: [], naive: [], march: [], ssdm: [], sword: [] };
+    for (let i = 0; i < N; i++) {
+        const d = dirOf(K, sOf(i)), b = basePass(K, d); R.d.push(d); b.color = b.kind === 'wall' ? colorAt(b.x) : bgColor(b.kind); R.base.push(b);
+        const t = trueHit(K, d, b); R.truth.push(t ? { z: t.z, x: t.x, color: colorAt(t.x), wall: true } : { z: b.z, x: b.x, color: b.color, wall: b.kind === 'wall' });
+        if (b.kind === 'wall') {
+            R.naive.push({ z: b.z + H(b.x) * K.f.y, x: b.x, color: b.color, wall: true });
+            const m = march(K, d, b, S.steps); R.march.push({ z: m.z, x: m.x, color: colorAt(m.x), wall: true });
+        } else { const o = { z: b.z, x: b.x, color: b.color, wall: false }; R.naive.push(o); R.march.push(o); }
+    }
+    // 화면 공간: 각 벽 픽셀을 높이만큼 옮겨 투영하고, 도착한 픽셀에서 가장 가까운 깊이를 남김
+    const disp = R.base.map(b => { if (b.kind !== 'wall') return null; const p = v(b.x, BASE + H(b.x)); return Object.assign({ p }, project(K, p)); });
+    R.disp = disp;
+    const out = new Array(N).fill(null);
+    for (let j = 0; j < N; j++) {
+        const a = disp[j]; if (!a) continue; const b = disp[j + 1] || a;
+        const lo = Math.min(a.s, b.s), hi = Math.max(a.s, b.s);
+        const i0 = Math.max(0, Math.ceil((lo + 1) / 2 * N - .5 - (b === a ? .5 : 1e-6))), i1 = Math.min(N - 1, Math.floor((hi + 1) / 2 * N - .5 + (b === a ? .5 : 1e-6)));
+        for (let i = i0; i <= i1; i++) {
+            const u = hi - lo < 1e-9 ? 0 : clamp((sOf(i) - a.s) / (b.s - a.s), 0, 1), z = 1 / ((1 - u) / a.z + u / b.z);
+            if (!out[i] || z < out[i].z) { const src = u < .5 || b === a ? j : j + 1; out[i] = { z, x: R.base[src].x, color: R.base[src].color, wall: true, src }; }
+        }
+    }
+    for (let i = 0; i < N; i++) {
+        const b = R.base[i], o = out[i];
+        R.ssdm.push(o && (b.kind === 'wall' || o.z < b.z) ? o : { z: b.z, x: b.x, color: b.color, wall: b.kind === 'wall', src: i, hole: b.kind === 'wall' });
+    }
+    const poly = swordPoly();
+    for (let i = 0; i < N; i++) { let t = Infinity; for (let k = 0; k < poly.length; k++) t = Math.min(t, raySeg(K.c, R.d[i], poly[k], poly[(k + 1) % poly.length])); R.sword.push(t); }
+    return R;
+}
+const wrong = (R, m, i) => Math.abs(R[m][i].z - R.truth[i].z) > EPS;
+function stats(R, m) { let w = 0, e = 0, n = 0, sil = 0; for (let i = 0; i < N; i++) { if (R.truth[i].wall || R.base[i].kind === 'wall') { n++; const q = Math.abs(R[m][i].z - R.truth[i].z); e += q; if (q > EPS) w++; } if (R.base[i].kind !== 'wall' && R[m][i].wall) sil++; } return { w, e: n ? e / n : 0, sil }; }
+
+const INFO = {
+1: { tab: '1. 원래 깊이', m: 'base', title: '평평한 벽이 남긴 깊이', hint: '카메라를 끌거나 아래 그래프에서 픽셀을 고르세요',
+    desc: '<p><b class="y">노란 선</b>은 고른 픽셀의 시선입니다. 평평한 벽에 닿을 때까지의 카메라 깊이 <code>z</code>가 아래 그래프의 점 하나가 됩니다.</p><p>아래 회색 띠는 같은 값을 밝기로 그린 깊이 버퍼입니다. <b>검정은 가까운 곳, 흰색은 먼 곳</b>입니다.</p><p><b class="o">회색 그래프</b>에서 벽 구간이 매끈한 것은 깊이 버퍼가 벽을 평평한 면으로 알고 있기 때문입니다.</p>',
+    f: 'z = dot(표면 위치 − 카메라, 카메라 앞 방향)', leg: [['ray','고른 픽셀의 시선'],['orig','원래 깊이']] },
+2: { tab: '2. 높이 더하기', m: 'naive', title: '높이맵 값을 깊이에 바로 더하면', hint: '돌 높이를 바꾸고 카메라를 비스듬하게 내려 보세요',
+    desc: '<p>단면의 <b class="t">초록 윤곽</b>은 높이맵이 뜻하는 돌 모양입니다. 높이맵은 <b>벽면에서 튀어나온 거리</b>이고, 깊이 버퍼는 <b>카메라에서 잰 거리</b>라 기준이 다릅니다.</p><p><b class="m">보라 화살표</b>는 시선이 평면에 닿은 자리의 높이입니다. 그만큼 깊이를 당기면 <b class="n">하늘색 그래프</b>에 요철이 생깁니다.</p><p>하지만 시선은 그 전에 앞쪽 돌에 먼저 닿습니다. 그래서 <b class="t">초록 정답 깊이</b>와 어긋난 픽셀이 <b class="r">빨간 띠</b>로 남습니다.</p>',
+    f: 'h  = 높이맵(평면에 닿은 UV) × 돌 높이\nz′ = z − h × |dot(벽 법선, 카메라 앞 방향)|', leg: [['ray','고른 시선'],['truth','높이맵이 뜻하는 돌 / 정답 깊이'],['move','읽은 높이 h'],['orig','원래 깊이',1],['neu','고친 깊이'],['bad','정답과 다른 픽셀']] },
+3: { tab: '3. 시선 레이', m: 'march', title: '시선을 따라가며 돌을 찾기', hint: '+1 걸음으로 레이가 돌을 찾는 과정을 확인하세요',
+    desc: '<p><b class="y">노란 점</b>은 레이가 멈춰서 높이맵과 비교한 자리입니다. 점이 돌 높이보다 낮아지면 그 직전 점과의 사이를 보간해 <b class="n">하늘색 점</b>을 정합니다.</p><p>하늘색 점까지의 깊이를 버퍼에 <b>다시 쓰면</b>, 그래프가 <b class="t">초록 정답</b>에 가까워지고 앞 돌이 뒤 돌을 가립니다.</p><p>걸음 수를 줄이거나 비스듬하게 보면 점 사이로 돌을 건너뛰어 <b class="r">빨간 픽셀</b>이 늘고, 카메라를 흔들면 그 위치가 계속 바뀝니다.</p><p>오른쪽 끝의 빨간 픽셀은 걸음 수를 늘려도 남습니다. 평평한 벽 밖이라 레이를 쏠 픽셀 자체가 없기 때문입니다.</p>',
+    f: 'for k in 0..N:\n  p = 진입점 + 시선 × 걸음 × k\n  if p.높이 <= 높이맵(p.uv): 만남\nz′ = dot(만난 위치 − 카메라, 카메라 앞 방향)', leg: [['ray','시선과 걸음'],['neu','만난 지점 / 고친 깊이'],['truth','돌 / 정답 깊이'],['orig','원래 깊이',1],['bad','정답과 다른 픽셀']] },
+4: { tab: '4. 화면에서 옮기기', m: 'ssdm', title: '벽 픽셀을 화면에서 밀어 윤곽 만들기', hint: '노란 픽셀을 화면 오른쪽 윤곽으로 옮겨 보세요',
+    desc: '<p>벽을 다 그린 다음, 깊이 버퍼로 각 벽 픽셀의 위치를 복원합니다. <b class="m">보라 화살표</b>는 그 위치를 높이만큼 민 것이고, 화살표 끝이 화면의 새 자리입니다.</p><p>한 자리에 여러 픽셀이 오면 <b>가장 가까운 깊이</b>만 남깁니다. 이제 벽 밖 배경 픽셀에도 돌의 깊이가 적혀 <b class="n">하늘색 그래프</b>의 벽 구간이 오른쪽으로 넓어집니다.</p><p><b class="r">왼쪽 끝의 빨간 픽셀</b>은 화면 밖 벽에서 밀려와야 할 돌입니다. 화면에 없던 픽셀은 가져올 수 없어, 그 자리에 평면이나 뒤쪽 돌의 깊이가 남습니다.</p>',
+    f: 'P  = 깊이로 복원한 위치\nP′ = P + 벽 법선 × h\n새 픽셀 = project(P′),  z′ = P′의 깊이\n깊이[새 픽셀] = min(깊이[새 픽셀], z′)', leg: [['move','픽셀이 밀린 방향'],['ray','고른 시선'],['neu','옮겨 온 점 / 고친 깊이'],['truth','돌 / 정답 깊이'],['orig','원래 깊이',1],['bad','정답과 다른 픽셀']] },
+5: { tab: '5. 검과 겹침', m: 'ssdm', title: '고친 깊이로 검을 가리기', hint: '분홍 검의 끝을 돌 안팎으로 끌어 보세요',
+    desc: '<p>픽셀마다 <b class="s">검의 깊이</b>와 벽의 깊이를 비교해 더 작은 쪽을 그립니다.</p><p>스위치를 <b>켜면</b> <b class="n">하늘색 깊이</b>와 비교하므로, 돌에 들어간 검 끝이 돌 뒤로 가려집니다. <b>끄면</b> <b class="o">회색 평면 깊이</b>와 비교하므로 돌 속의 검 끝까지 돌 위에 그려집니다.</p><p>검은 <b class="o">회색 점선</b>까지 내려갑니다. 깊이 버퍼만 바뀌고 충돌용 벽은 평평한 그대로라고 둔 것입니다. 그래서 가림은 맞아도 검이 돌을 뚫고 들어갑니다.</p>',
+    f: '검을 그림 = 검의 z < 버퍼의 z', leg: [['sword','검 / 검의 깊이'],['neu','고친 깊이'],['orig','원래 깊이 / 충돌용 평면',1],['truth','돌']] },
+6: { tab: '6. 그림자', m: 'ssdm', title: '고친 깊이에서 그림자 레이 쏘기', hint: '주황 광원을 끌어 보세요',
+    desc: '<p>고른 픽셀의 깊이로 표면 위치를 복원한 뒤, <b class="l">주황 선</b>을 따라 광원 쪽으로 높이맵을 확인합니다. 도중에 돌보다 낮아지면 <b class="r">빨간 점</b>에서 막혀 그늘이 됩니다.</p><p>스위치를 <b>켜면</b> 돌 표면에서 출발하므로 틈새와 돌 뒤쪽만 어두워집니다. <b>끄면</b> 돌 밑의 평면에서 출발해, 밝아야 할 돌 윗면까지 그늘로 바뀝니다.</p>',
+    f: 'P = 카메라 + 시선 × z′\nfor 광원 쪽 걸음:\n  if 걸음.높이 < 높이맵(걸음.uv): 그늘', leg: [['light','그림자 레이'],['bad','빛이 막힌 지점'],['ray','고른 시선'],['truth','돌'],['neu','그림자에 쓰는 깊이']] },
+7: { tab: '7. 비교', m: 'ssdm', title: '각도에 따라 어디가 틀리는지', hint: '카메라를 끌면 다섯 줄이 함께 바뀝니다',
+    desc: '<p>각 줄의 <b class="r">빨간 눈금</b>은 맨 위 정답과 깊이가 다른 픽셀입니다.</p><p><b>정면에 가깝게</b>와 <b>비스듬하게</b>를 번갈아 누르면 표의 평균 깊이 오차가 비스듬한 쪽에서 커집니다. 시선 레이는 오른쪽 윤곽을, 화면 이동은 왼쪽 화면 끝을 채우지 못합니다.</p><p>걸음 수는 <b>시선 레이 줄에만</b> 영향을 줍니다.</p>',
+    f: '틀린 픽셀 = |z′ − 정답 z| > 0.12', leg: [['truth','돌'],['orig','평평한 벽',1]] }
+};
+
+let R;
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1); const W = Math.round(w * q), HH = Math.round(h * q); if (cv.width !== W || cv.height !== HH) { cv.width = W; cv.height = HH; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function text(g, s, x, y, col, align) { g.font = '600 11px ' + FONT; g.textAlign = align || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); }
+let view = { k: 1, oy: 0 };
+function drawMain() {
+    const { g, w, h } = setup($('cv')), k = w / WW, oy = Math.max(0, h - WH * k) / 2; view = { k, oy, h };
+    const X = x => x * k, Y = y => h - oy - y * k, st = S.stage, K = R.K, i = S.sel, m = INFO[st].m;
+    const line = (a, b, col, lw, dash) => { g.beginPath(); g.setLineDash(dash || []); g.moveTo(X(a.x), Y(a.y)); g.lineTo(X(b.x), Y(b.y)); g.strokeStyle = col; g.lineWidth = lw || 1; g.stroke(); g.setLineDash([]); };
+    const dot = (p, r, col) => { g.beginPath(); g.arc(X(p.x), Y(p.y), r, 0, 7); g.fillStyle = col; g.fill(); };
+    const arrow = (a, b, col, lw) => { line(a, b, col, lw); const dx = X(b.x) - X(a.x), dy = Y(b.y) - Y(a.y), l = Math.hypot(dx, dy); if (l < 5) return; const ux = dx / l, uy = dy / l, q = Math.min(6, l * .5); g.beginPath(); g.moveTo(X(b.x), Y(b.y)); g.lineTo(X(b.x) - ux * q - uy * q * .5, Y(b.y) - uy * q + ux * q * .5); g.lineTo(X(b.x) - ux * q + uy * q * .5, Y(b.y) - uy * q - ux * q * .5); g.fillStyle = col; g.fill(); };
+    // 배경
+    g.fillStyle = bgColor('floor'); g.fillRect(0, Y(FLOOR), w, h - Y(FLOOR)); g.fillStyle = bgColor('back'); g.fillRect(X(WR), 0, w - X(WR), Y(FLOOR));
+    // 시야
+    const far = i2 => at(K, R.d[i2], R[st === 1 ? 'base' : m][i2].z);
+    g.beginPath(); g.moveTo(X(K.c.x), Y(K.c.y)); for (let j = 0; j < N; j++) { const p = far(j); g.lineTo(X(p.x), Y(p.y)); } g.closePath(); g.fillStyle = 'rgba(56,189,248,.07)'; g.fill();
+    // 벽 메시
+    g.fillStyle = bgColor('side'); g.fillRect(X(X0), Y(BASE), X(X1) - X(X0), Y(FLOOR) - Y(BASE));
+    if (st > 1) {
+        g.beginPath(); g.moveTo(X(X0), Y(BASE)); for (let q = 0; q <= 340; q++) { const x = X0 + (X1 - X0) * q / 340; g.lineTo(X(x), Y(BASE + H(x))); } g.lineTo(X(X1), Y(BASE)); g.closePath();
+        g.fillStyle = 'rgba(74,222,128,.13)'; g.fill(); g.strokeStyle = C.truth; g.lineWidth = 1.4; g.stroke();
+    }
+    line(v(X0, BASE), v(X1, BASE), C.orig, 2.5, st > 1 ? [6, 4] : null);
+    text(g, st === 5 ? '충돌용 평면 = 실제 메시' : '실제 메시: 평평한 벽', X((X0 + X1) / 2), Y(BASE) + 15, '#cbd5e1', 'center');
+    const d = R.d[i], b = R.base[i], cur = R[m][i];
+    if (st === 4) for (let j = 0; j < N; j += 2) if (R.disp[j]) arrow(v(R.base[j].x, BASE), R.disp[j].p, 'rgba(167,139,250,.6)', 1.2);
+    if (st <= 4 || st === 6) {
+        const zEnd = st === 6 ? (S.useShadow ? R.ssdm[i].z : b.z) : st === 2 ? b.z : cur.z;
+        if (st === 3 && b.kind === 'wall') {
+            const rec = []; march(K, d, b, S.steps, rec); const n = Math.min(S.show, rec.length), last = rec[n - 1], done = n === rec.length;
+            line(K.c, last, C.ray, 1.6); rec.slice(0, n).forEach(p => dot(p, 3, C.ray));
+            line(v(rec[0].x - .25, BASE + S.h), v(Math.min(WR, b.x + .25), BASE + S.h), 'rgba(250,204,21,.45)', 1, [3, 3]);
+            if (done) { const p = at(K, d, cur.z); dot(p, 5.5, C.neu); text(g, '만남 z′ = ' + cur.z.toFixed(2), X(p.x), Y(p.y) - 16, C.neu, 'center'); }
+        } else {
+            line(K.c, at(K, d, zEnd), C.ray, 1.6);
+            if (st === 1) { const p = at(K, d, b.z); dot(p, 4.5, C.ray); text(g, 'z = ' + b.z.toFixed(2), X(p.x), Y(p.y) - 14, C.ray, 'center'); }
+            if (st === 2 && b.kind === 'wall') { const p = v(b.x, BASE), q = v(b.x, BASE + H(b.x)); arrow(p, q, C.move, 2.5); text(g, 'h = ' + H(b.x).toFixed(2), X(q.x) + 8, Y(q.y) - 9, C.move); const t = at(K, d, R.truth[i].z); dot(t, 4.5, C.truth); text(g, '먼저 닿는 돌', X(t.x) - 8, Y(t.y) - 12, C.truth, 'right'); }
+            if (st === 4) { if (cur.wall && !cur.hole) { const s = R.base[cur.src]; arrow(v(s.x, BASE), v(s.x, BASE + H(s.x)), C.move, 3); } const p = at(K, d, cur.z); dot(p, 5.5, cur.hole ? C.bad : C.neu); text(g, cur.hole ? '가져올 픽셀 없음' : 'z′ = ' + cur.z.toFixed(2), X(p.x), Y(p.y) - 16, cur.hole ? C.bad : C.neu, 'center'); }
+            if (st === 6) {
+                const p = at(K, d, zEnd); if (R.ssdm[i].wall) { const q = shadowed(p); line(p, q || S.light, C.light, 2); dot(p, 6, C.neu); if (q) dot(q, 3.5, C.bad); } else dot(p, 6, C.neu);
+            }
+        }
+    }
+    if (st === 5) { const p = swordPoly(); g.beginPath(); p.forEach((q, n) => n ? g.lineTo(X(q.x), Y(q.y)) : g.moveTo(X(q.x), Y(q.y))); g.closePath(); g.fillStyle = C.sword; g.fill(); g.beginPath(); g.arc(X(p[0].x), Y(p[0].y), 9, 0, 7); g.strokeStyle = C.sword; g.lineWidth = 1.5; g.stroke(); text(g, '검', X((p[2].x + p[3].x) / 2), Y(p[2].y) - 12, C.sword, 'center'); }
+    if (st === 6) { dot(S.light, 9, C.light); text(g, '광원', X(S.light.x), Y(S.light.y) - 18, C.light, 'center'); }
+    dot(K.c, 9, '#e0f2fe'); line(K.c, v(K.c.x + K.f.x * .45, K.c.y + K.f.y * .45), '#e0f2fe', 4); text(g, '카메라', Math.max(22, X(K.c.x)), Y(K.c.y) - 18, '#e0f2fe', 'center');
+}
+const ZMIN = 1, ZMAX = 12, grey = z => { const q = Math.round(clamp((z - ZMIN) / (ZMAX - ZMIN), 0, 1) * 255); return `rgb(${q},${q},${q})`; };
+const dark = c => { const n = parseInt(c.slice(1), 16); return `rgb(${(n >> 16) * .3 | 0},${(n >> 8 & 255) * .3 | 0},${(n & 255) * .36 | 0})`; };
+let bufX = { l: 0, w: 1 };
+function finalColor(i) {
+    const st = S.stage, c = R[INFO[st].m][i];
+    if (st === 5) { const z = S.useSword ? c.z : R.base[i].z; if (R.sword[i] < z) return C.sword; }
+    if (st === 6 && c.wall) return shadowed(at(R.K, R.d[i], S.useShadow ? c.z : R.base[i].z)) ? dark(c.color) : c.color;
+    return c.color;
+}
+function drawBuf() {
+    const { g, w, h } = setup($('buf')), st = S.stage, m = INFO[st].m, L = 62, W = w - L - 8, cw = W / N, rh = Math.min(26, h * .12), useOld = (st === 5 && !S.useSword) || (st === 6 && !S.useShadow);
+    bufX = { l: L, w: W };
+    const err = st >= 2 && st <= 4, rows = 2 + (err ? 1 : 0), gTop = 10, gH = h - gTop - rows * (rh + 5) - 8, zs = [];
+    for (let i = 0; i < N; i++) { zs.push(R.base[i].z, R.truth[i].z); }
+    const lo = Math.floor(Math.min(...zs) - .3), hi = Math.ceil(Math.max(...zs) + .2), Y = z => gTop + (z - lo) / (hi - lo) * gH;
+    g.strokeStyle = '#1e293b'; g.lineWidth = 1; g.beginPath(); for (let q = 0; q <= 2; q++) { const y = gTop + gH * q / 2; g.moveTo(L, y); g.lineTo(L + W, y); } g.stroke();
+    text(g, '가까움', 6, gTop + 5, '#94a3b8'); text(g, '깊이 z', 6, gTop + gH / 2, '#94a3b8'); text(g, '멂', 6, gTop + gH - 5, '#94a3b8');
+    const plot = (arr, col, lw, dash) => { g.beginPath(); g.setLineDash(dash || []); let on = false; for (let i = 0; i < N; i++) { const z = arr[i]; if (!isFinite(z)) { on = false; continue; } const x = L + cw * i, y = Y(z); if (on) g.lineTo(x, y); else g.moveTo(x, y); g.lineTo(x + cw, y); on = true; } g.strokeStyle = col; g.lineWidth = lw; g.stroke(); g.setLineDash([]); };
+    const z = a => R[a].map(o => o.z);
+    if (st === 1) plot(z('base'), C.orig, 2.5);
+    else {
+        if (st !== 6) plot(z('base'), C.orig, useOld ? 2.5 : 1.4, useOld ? null : [4, 3]);
+        if (err) plot(z('truth'), C.truth, 3.5);
+        if (!(st === 5 && useOld)) plot(st === 6 && useOld ? z('base') : z(m), C.neu, 1.8);
+        if (st === 5) plot(R.sword, C.sword, 2.5);
+    }
+    let y = gTop + gH + 8;
+    const row = (name, fn) => { text(g, name, 6, y + rh / 2, '#cbd5e1'); for (let i = 0; i < N; i++) { g.fillStyle = fn(i); g.fillRect(L + cw * i, y, cw + .6, rh); } y += rh + 5; };
+    row('화면 색', finalColor); row('깊이 버퍼', i => { let q = useOld ? R.base[i].z : R[m][i].z; if (st === 5) q = Math.min(q, R.sword[i]); return grey(q); });
+    if (err) row('오차', i => wrong(R, m, i) ? C.bad : '#0f172a');
+    if (st !== 5) { const x = L + cw * (S.sel + .5); g.strokeStyle = C.ray; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, gTop); g.lineTo(x, y - 5); g.stroke(); }
+}
+const CMP = [['truth', '정답 (촘촘한 돌 메시)'], ['base', '1. 평평한 벽'], ['naive', '2. 높이 더하기'], ['march', '3. 시선 레이'], ['ssdm', '4. 화면 이동']];
+function drawCmp() {
+    const { g, w, h } = setup($('cmp')), bh = h / CMP.length, cw = (w - 16) / N;
+    CMP.forEach(([m, name], r) => { const y = bh * r; text(g, name, 8, y + 11, '#e2e8f0'); const y0 = y + 21, q = (bh - 27) / 2.3; for (let i = 0; i < N; i++) { const x = 8 + cw * i; g.fillStyle = R[m][i].color; g.fillRect(x, y0, cw + .6, q); g.fillStyle = grey(R[m][i].z); g.fillRect(x, y0 + q, cw + .6, q); if (m !== 'truth') { g.fillStyle = wrong(R, m, i) ? C.bad : '#0f172a'; g.fillRect(x, y0 + q * 2, cw + .6, q * .3); } } });
+}
+function readout() {
+    const st = S.stage, i = S.sel, b = R.base[i], m = INFO[st].m, c = R[m][i], t = R.truth[i], f = n => n.toFixed(2), rows = [], e = stats(R, m);
+    $('read-title').textContent = st === 5 ? '검 픽셀' : '노란 픽셀 #' + i;
+    const on = { wall: '평평한 벽', side: '벽 옆면', floor: '바닥', back: '먼 배경' }[b.kind];
+    if (st !== 5) rows.push(['원래 그려진 면', on]);
+    if (st !== 5 && st !== 6) rows.push(['원래 깊이 z', f(b.z)]);
+    if (st === 2) rows.push(['읽은 높이 h', b.kind === 'wall' ? f(H(b.x)) : '벽 아님']);
+    if (st === 3) { const q = []; if (b.kind === 'wall') march(R.K, R.d[i], b, S.steps, q); rows.push(['비교한 걸음', b.kind === 'wall' ? Math.min(S.show, q.length) + ' / ' + q.length : '레이 없음']); }
+    if (st === 4) rows.push(['가져온 픽셀', c.hole ? '없음' : c.wall ? '#' + c.src + (c.src === i ? ' (제자리)' : '') : '배경 유지']);
+    if (st >= 2 && st <= 4) { const hide = st === 3 && b.kind === 'wall' && S.show < 90 && (() => { const q = []; march(R.K, R.d[i], b, S.steps, q); return S.show < q.length; })(); rows.push(['고친 깊이 z′', hide ? '찾는 중' : f(c.z)], ['정답 깊이', f(t.z)], ['화면 전체 틀린 픽셀', e.w + ' / ' + N]); }
+    if (st === 5) { let all = 0, vis = 0, ok = 0; for (let j = 0; j < N; j++) if (isFinite(R.sword[j])) { all++; if (R.sword[j] < (S.useSword ? c0(j) : R.base[j].z)) vis++; if (R.sword[j] < R.truth[j].z) ok++; } rows.push(['검이 차지한 픽셀', all], ['화면에 보이는 픽셀', vis], ['정답에서 보이는 픽셀', ok], ['검 끝이 파고든 깊이', f(Math.max(0, BASE + Math.max(0, H(S.sword.x)) - S.sword.y))]); }
+    if (st === 6) { const zz = S.useShadow ? c.z : b.z; let n = 0, a = 0; for (let j = 0; j < N; j++) if (R.ssdm[j].wall) { a++; if (shadowed(at(R.K, R.d[j], S.useShadow ? R.ssdm[j].z : R.base[j].z))) n++; } rows.push(['그림자에 쓴 깊이', f(zz)], ['판정', !c.wall ? '벽 아님' : shadowed(at(R.K, R.d[i], zz)) ? '그늘' : '직사광'], ['그늘진 벽 픽셀', n + ' / ' + a]); }
+    $('read').innerHTML = rows.map(r => `<dt>${r[0]}</dt><dd class="num">${r[1]}</dd>`).join('');
+    if (st === 7) $('tbody').innerHTML = CMP.slice(1).map(([k, n]) => { const q = stats(R, k); return `<tr><td>${n}</td><td class="num">${q.w}</td><td class="num">${q.e.toFixed(3)}</td><td class="num">${q.sil} / ${stats(R, 'truth').sil}</td></tr>`; }).join('');
+}
+const c0 = j => R.ssdm[j].z;
+function render() {
+    S.cam.y = clamp(S.cam.y, BASE + S.h + .3, 4.9); R = compute(); drawMain(); if (S.stage === 7) drawCmp(); else drawBuf(); readout(); legend();
+    $('v-sel').textContent = '#' + S.sel; $('sel').value = S.sel; $('v-h').textContent = S.h.toFixed(2); $('v-steps').textContent = S.steps;
+}
+function legend() {
+    const off = S.stage === 5 && !S.useSword, blocked = S.stage !== 6 || (R.ssdm[S.sel].wall && shadowed(at(R.K, R.d[S.sel], S.useShadow ? R.ssdm[S.sel].z : R.base[S.sel].z)));
+    $('legend').innerHTML = INFO[S.stage].leg.filter(([c]) => !(off && c === 'neu') && !(!blocked && c === 'bad')).map(([c, t, q]) => `<span><i class="${q ? 'dash' : ''}" style="border-color:${C[c]}"></i>${t}</span>`).join('');
+}
+let pend = false; const redraw = () => { if (!pend) { pend = true; requestAnimationFrame(() => { pend = false; render(); }); } };
+let raf = 0; function shake(on) { S.shake = on; $('b-shake').setAttribute('aria-pressed', on); cancelAnimationFrame(raf); camOff = 0; if (on) { const t0 = performance.now(), loop = t => { camOff = Math.sin((t - t0) / 700) * .3; render(); raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop); } else redraw(); }
+function setStage(n, focus) {
+    if (n === 6 && S.stage !== 6) S.sel = 33; S.stage = n; S.show = 99; if (S.shake) shake(false); const I = INFO[n];
+    [...$('tabs').children].forEach((b, k) => { const on = k + 1 === n; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); if (on) $('tabs').scrollLeft = Math.max(0, b.offsetLeft - $('tabs').offsetLeft - 40); });
+    $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f; $('hint').textContent = I.hint;
+    document.querySelectorAll('[data-in]').forEach(e => e.hidden = !e.dataset.in.split(' ').includes(String(n)));
+    $('buf-panel').hidden = n === 7; $('cmp-panel').hidden = n !== 7; $('read-panel').hidden = n === 7; $('table-panel').hidden = n !== 7; render();
+}
+Object.entries(INFO).forEach(([n, I]) => { const b = document.createElement('button'); b.textContent = I.tab; b.setAttribute('role', 'tab'); b.onclick = () => setStage(+n); $('tabs').append(b); });
+$('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); setStage((S.stage - 1 + d + 7) % 7 + 1, true); } });
+$('sel').oninput = e => { S.sel = +e.target.value; S.show = 99; redraw(); };
+$('h').value = S.h; $('h').oninput = e => { S.h = +e.target.value; redraw(); };
+$('steps').value = S.steps; $('steps').oninput = e => { S.steps = +e.target.value; S.show = 99; redraw(); };
+$('b-first').onclick = () => { S.show = 1; redraw(); }; $('b-all').onclick = () => { S.show = 99; redraw(); };
+$('b-next').onclick = () => { const b = R.base[S.sel]; if (b.kind !== 'wall') return; const q = []; march(R.K, R.d[S.sel], b, S.steps, q); S.show = S.show >= q.length ? 1 : S.show + 1; redraw(); };
+$('t-sword').onchange = e => { S.useSword = e.target.checked; redraw(); }; $('t-shadow').onchange = e => { S.useShadow = e.target.checked; redraw(); };
+$('b-front').onclick = () => { S.cam = v(3.8, 4.9); redraw(); }; $('b-graze').onclick = () => { S.cam = v(.8, BASE + S.h + .45); redraw(); };
+$('b-shake').onclick = () => shake(!S.shake);
+// 드래그
+let drag = null; const cv = $('cv');
+const wp = e => { const r = cv.getBoundingClientRect(); return v((e.clientX - r.left) / view.k, (view.h - view.oy - (e.clientY - r.top)) / view.k); };
+function pick(p) { const q = project(R.K, p); if (q.z > .05) { S.sel = clamp(Math.floor((q.s + 1) / 2 * N), 0, N - 1); S.show = 99; } }
+function move(p) {
+    if (drag === 'cam') S.cam = v(clamp(p.x, .5, 6.4), p.y); else if (drag === 'sword') S.sword = v(clamp(p.x, X0 + .1, X1 - .1), clamp(p.y, BASE + .02, 4.6));
+    else if (drag === 'light') S.light = v(clamp(p.x, .5, 11.5), clamp(p.y, BASE + S.h + .3, 4.9)); else if (S.stage !== 5) pick(p); redraw();
+}
+cv.addEventListener('pointerdown', e => { const p = wp(e), near = (q, r) => Math.hypot(p.x - q.x, p.y - q.y) < Math.max(r, 24 / view.k); drag = near(R.K.c, .4) ? 'cam' : S.stage === 5 && (near(S.sword, .4) || near(v(S.sword.x - .3, S.sword.y + .8), .6)) ? 'sword' : S.stage === 6 && near(S.light, .4) ? 'light' : 'pick'; cv.setPointerCapture(e.pointerId); move(p); });
+cv.addEventListener('pointermove', e => { if (drag) move(wp(e)); }); const end = () => { drag = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+const bp = e => { const r = $('buf').getBoundingClientRect(); S.sel = clamp(Math.floor((e.clientX - r.left - bufX.l) / bufX.w * N), 0, N - 1); S.show = 99; redraw(); };
+$('buf').addEventListener('pointerdown', e => { if (S.stage === 5) return; $('buf').setPointerCapture(e.pointerId); bp(e); }); $('buf').addEventListener('pointermove', e => { if (e.buttons && S.stage !== 5) bp(e); });
+addEventListener('resize', redraw);
+window.__sim = { S, compute, stats, render, setStage };
+setStage(1);
+})();
+</script>
+</body>
+</html>

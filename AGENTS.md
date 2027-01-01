@@ -85,5 +85,6 @@
 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
 | :--- | :--- | :--- |
 | [`2d_ddgi.html`](./2d_ddgi.html) | [`agents/2d_ddgi.md`](./agents/2d_ddgi.md) | 3D DDGI 실시간 전역 조명 파이프라인 (2D 인터랙티브 시뮬레이터 + 3D 엔진 구현 명세서) |
+| [`screen_space_displacement.html`](./screen_space_displacement.html) | [`agents/screen_space_displacement.md`](./agents/screen_space_displacement.md) | 화면 공간 변위(SSDM)와 깊이 버퍼 재작성: 높이 오프셋·시선 레이·화면 이동 비교, 겹침과 그림자 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
 | [`silhouette_pom.html`](./silhouette_pom.html) | [`agents/silhouette_pom.md`](./agents/silhouette_pom.md) | 로우폴리 Silhouette POM, 자체 그림자 & Pixel Depth Offset (`SV_Depth`) 파이프라인 및 글리치 분석 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
 | [`river_valley_water.html`](./river_valley_water.html) | [`agents/river_valley_water.md`](./agents/river_valley_water.md) | 오픈월드 강·계곡 수면 셰이더, 2-Phase 플로우 맵, 하이브리드 LOD 및 수직 물보라 확장 천수 입자(SWE) 파이프라인 (2D 평면/단면 시뮬레이터 + 3D GPU 구현 명세서) |
