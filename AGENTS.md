@@ -167,6 +167,14 @@
 | 끝없는 지형을 저장하지 않고 만들거나 멀리서 지형이 깨질 때 | [`voxel_infinite_terrain.html`](./voxel_infinite_terrain.html) | [`agents/voxel_infinite_terrain.md`](./agents/voxel_infinite_terrain.md) | 끝없는 지형: 기후 섞기, 칸마다 나무 하나, 0.5mm 정수 좌표, GPU마다 같은 답, 원점 옮기기 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
 | 물리 엔진의 메시 없이 복셀 지형을 걷게 할 때 | [`voxel_character_collision.html`](./voxel_character_collision.html) | [`agents/voxel_character_collision.md`](./agents/voxel_character_collision.md) | 복셀 충돌: 축마다 이동, 올라서기와 비탈 제한, 눈 높이 보정, GPU에서 비동기로 받은 상자 (2D 단면 시뮬레이터 + 3D 구현 명세서) |
 
+### 프로젝트: 1cm 복셀 월드
+
+위의 렌더러와 **따로 만든 다른 프로젝트**의 기록입니다. 수치를 서로 옮겨 쓰지 마세요. 재지 않았거나 추정한 값은 명세서의 0절에 적혀 있습니다.
+
+| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
+| :--- | :--- | :--- | :--- |
+| 복셀 레이가 이동 중에 끊기거나, 줄였는데도 빨라지지 않는 이유를 찾을 때 | [`cm_voxel_world_performance.html`](./cm_voxel_world_performance.html) | [`agents/cm_voxel_world_performance.md`](./agents/cm_voxel_world_performance.md) | 1cm 복셀 게임의 성능 결정: 빈 곳 건너뛰기, 절반 그림자와 레인, 겹치지 않는 생성, 나무 부분 고르기, 동적 해상도, 되돌린 시도 (2D 모형 + 측정 비교 + 3D GPU 구현 명세서) |
+
 ### 표면 요철
 
 | 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |

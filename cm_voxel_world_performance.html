@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1cm 복셀 월드: 움직여도 60fps를 지키게 한 결정들</title>
+<style>
+:root {
+    --bg: #0b0d14; --panel: #141826; --panel-2: #0f1320; --line: #232a3d; --line-2: #3a4460;
+    --text: #e8eaf2; --muted: #9aa3ba; --accent: #f2b663;
+    --good: #6fd6a0; --bad: #f5837c; --ray: #ffd76a; --cool: #7fb8f5; --vio: #c2a2f2; --dirt: #8a6a52; --grass: #a9b85a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+.num { font-variant-numeric: tabular-nums; }
+.head { max-width: 1280px; margin: 0 auto; padding: 20px 16px 0; }
+h1 { margin: 0; font-size: 1.3rem; line-height: 1.4; text-wrap: balance; }
+.head p { margin: 6px 0 14px; color: var(--muted); font-size: .9rem; max-width: 76ch; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.tabs button { flex: none; padding: 10px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .88rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 370px; } #termbox { grid-column: 1; } aside { grid-column: 2; grid-row: 1 / span 2; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { margin: 0 0 10px; font-size: .88rem; color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; padding-bottom: 52%; overflow: hidden; border-radius: 6px; background: #080a11; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wrap.drag canvas { touch-action: none; cursor: crosshair; }
+@media (max-width: 620px) { .wrap { padding-bottom: 78%; } }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .82rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.legend i.ln { height: 0; border-top: 3px solid; border-radius: 0; background: none !important; }
+h2 { margin: 0 0 8px; font-size: 1.05rem; line-height: 1.45; text-wrap: balance; }
+h3 { margin: 0 0 8px; font-size: .92rem; }
+#desc p { margin: 0 0 9px; font-size: .92rem; } #desc p:last-child { margin: 0; }
+#desc .real { padding: 9px 11px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 7px; font-size: .87rem; }
+aside { display: grid; gap: 12px; min-width: 0; }
+.ctl { display: grid; gap: 10px; }
+.ctl:empty { display: none; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .87rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; gap: 10px; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .88rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #b97a24; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); color: var(--text); font: inherit; font-size: .86rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #5b3d12; border-color: var(--accent); }
+dl.read { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .88rem; }
+dl.read dt, dl.read dd { padding: 6px 0; margin: 0; border-bottom: 1px solid var(--line); } dl.read dt { color: var(--muted); } dl.read dd { text-align: right; font-weight: 600; }
+dl.read dt:last-of-type, dl.read dd:last-of-type { border-bottom: 0; }
+.terms { margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.term { padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; font-size: .87rem; }
+.term dt { font-weight: 600; margin-bottom: 2px; } .term dd { margin: 0; } .term dd + dd { margin-top: 5px; color: #c9cfdf; } .term dd b { color: var(--accent); font-weight: 600; margin-right: 5px; }
+.bars { display: grid; gap: 14px; }
+.bar h4 { margin: 0 0 4px; font-size: .9rem; font-weight: 600; } .bar p { margin: 4px 0 0; font-size: .83rem; color: var(--muted); }
+.row { display: grid; grid-template-columns: minmax(88px, 148px) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: .83rem; padding: 2px 0; }
+.row .t { color: var(--muted); } .row .b { height: 12px; border-radius: 3px; background: var(--c); min-width: 2px; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .86rem; min-width: 520px; }
+th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; } td.num { text-align: right; white-space: nowrap; }
+.foot { max-width: 1280px; margin: 0 auto; padding: 0 16px 36px; color: var(--muted); font-size: .85rem; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="head">
+    <h1>1cm 복셀 월드: 움직여도 60fps를 지키게 한 결정들</h1>
+    <p>1cm짜리 상자(복셀)로 된 끝없는 땅을, 그림자·간접광·반사를 모두 켠 채 걷고 나는 Godot 4.8 게임에서 무엇이 느렸고 어떻게 줄였는지 단계마다 직접 바꿔 봅니다. 이 사이트의 ‘Godot 복셀 렌더러’와는 따로 만든 다른 프로젝트입니다.</p>
+    <div class="tabs" role="tablist" id="tabs"></div>
+</header>
+<main>
+    <section class="panel" id="stage">
+        <p class="cap" id="cap"></p>
+        <div class="wrap" id="wrap"><canvas id="cv"></canvas></div>
+        <div id="dom" hidden></div>
+        <div class="legend" id="legend"></div>
+    </section>
+    <aside>
+        <section class="panel" id="desc"></section>
+        <section class="panel" id="ctlbox"><div class="ctl" id="ctl"></div></section>
+        <section class="panel" id="readbox"><h3>지금 그림의 값</h3><dl class="read num" id="read"></dl></section>
+    </aside>
+    <section class="panel" id="termbox"><h3>이 단계에 나오는 말</h3><dl class="terms" id="terms"></dl></section>
+</main>
+<footer class="foot">
+    <p>그림 속 개수는 이 페이지의 작은 2D 모형을 센 값입니다. ‘실제 측정’이라고 적은 값만 게임에서 잰 것입니다(RTX 4070 Laptop, 1920×1080, 수직동기 끔). 이 노트북은 전력 제한에 걸려 같은 일도 실행할 때마다 시간이 흔들립니다. 10% 안팎의 차이는 확실한 차이로 보지 마세요.</p>
+    <p>구현에 쓸 자료 구조, 수식, 주의할 점은 <a href="./agents/cm_voxel_world_performance.md">구현 명세서</a>에 있습니다.</p>
+</footer>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), cv = $('cv'), g = cv.getContext('2d');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = Object.fromEntries(['good', 'bad', 'ray', 'cool', 'vio', 'dirt', 'grass', 'text', 'muted', 'line', 'line-2', 'accent'].map(k => [k, css('--' + k)]));
+let W = 0, H = 0, cur = 0, dirty = true;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), fmt = n => Math.round(n).toLocaleString('ko-KR');
+const hash = (x, y = 0) => { let h = Math.imul(x | 0, 0x9E3779B1) ^ Math.imul(y | 0, 0x85EBCA77); h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; return (h >>> 0) / 4294967296; };
+const box = (x, y, w, h, fill, stroke, lw = 1) => { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.strokeRect(x, y, w, h); } };
+const line = (a, b, color, lw = 2, dash = []) => { g.setLineDash(dash); g.strokeStyle = color; g.lineWidth = lw; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); };
+const dot = (p, color, r = 6) => { g.fillStyle = color; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); g.strokeStyle = '#080a11'; g.lineWidth = 2; g.stroke(); };
+const label = (t, x, y, color = C.muted, align = 'left') => { g.font = '12px "Noto Sans KR","Malgun Gothic",sans-serif'; g.textAlign = align; g.fillStyle = color; g.fillText(t, x, y); };
+
+// ---------------------------------------------------------------- 작은 2D 월드 (y는 아래에서 위로)
+const NX = 128, NY = 64;
+const ground = x => 15 + 6 * Math.sin(x * .05 + 1) + 3 * Math.sin(x * .13);
+function solidAt(x, y) { // 연속 좌표
+    const h = ground(x); if (y < h) return 1;
+    const c = Math.floor(x); if (y < h + 1 + 3.2 * hash(c, 3) && hash(c, 7) < .55) return 2;
+    for (const [tx, r] of [[40, 8], [88, 7]]) { const b = ground(tx); if (Math.abs(x - tx) < 1.2 && y < b + 14) return 3; const dx = x - tx, dy = y - b - 17; if (dx * dx + dy * dy < r * r && hash(Math.floor(x / 2), Math.floor(y / 2) + 99) < .8) return 2; }
+    return 0;
+}
+const vox = new Uint8Array(NX * NY);
+for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) vox[y * NX + x] = solidAt(x + .5, y + .5);
+const empty = {}; // 크기 s의 정렬된 칸이 비었는가
+for (const s of [2, 4, 8, 32]) { const e = empty[s] = new Uint8Array((NX / s) * (NY / s)).fill(1); for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if (vox[y * NX + x]) e[(y / s | 0) * (NX / s) + (x / s | 0)] = 0; }
+function walk(o, d, sizes) { // 셰이더와 같은 규칙: 비어 있는 가장 큰 칸의 끝까지 한 번에
+    const inv = [1 / (d[0] || 1e-6), 1 / (d[1] || 1e-6)], up = [d[0] > 0 ? 1 : 0, d[1] > 0 ? 1 : 0], cells = [];
+    let v = [Math.floor(o[0]), Math.floor(o[1])], t = 0;
+    for (let n = 0; n < 400; n++) {
+        if (v[0] < 0 || v[1] < 0 || v[0] >= NX || v[1] >= NY) return { cells, t, hit: false };
+        if (vox[v[1] * NX + v[0]]) { cells.push([v[0], v[1], 1, 1]); return { cells, t, hit: true }; }
+        let s = 1; for (const k of sizes) if (empty[k][(v[1] / k | 0) * (NX / k) + (v[0] / k | 0)]) { s = k; break; }
+        const c = [Math.floor(v[0] / s) * s, Math.floor(v[1] / s) * s]; cells.push([c[0], c[1], s, 0]);
+        const tx = (c[0] + up[0] * s - o[0]) * inv[0], ty = (c[1] + up[1] * s - o[1]) * inv[1]; t = Math.max(t, Math.min(tx, ty));
+        const p = [o[0] + d[0] * t, o[1] + d[1] * t];
+        v = [tx <= ty ? c[0] + (up[0] ? s : -1) : clamp(Math.floor(p[0]), c[0], c[0] + s - 1), ty <= tx ? c[1] + (up[1] ? s : -1) : clamp(Math.floor(p[1]), c[1], c[1] + s - 1)];
+    }
+    return { cells, t, hit: false };
+}
+// 2단계: 눈에서 멀수록 2배씩 커지는 창 (모형에서는 세계를 2배로 늘려 그린다)
+const SX = 256, EYE = 30, LV = 5, sol = (l, x, y) => { const s = 1 << l; return solidAt((x + .5) * s / 2, (y + .5) * s / 2); };
+const lvAt = x => { let l = 0; while (l < LV - 1 && Math.abs(x - EYE) > 30 * (1 << l)) l++; return l; };
+function castShadow(at, lod) {
+    let l = lvAt(at), s = 1 << l, y = 0; while (sol(l, Math.floor(at / s), y) && y * s < 52) y++;
+    const o = [at, y * s + s * 1.2], d = norm([-1, .8]), cells = []; let t = 0, hit = false;
+    for (; l < LV && !hit && t < 1e9; l++) { s = 1 << l;
+        for (let n = 0; n < 400 && (t < lod * s || l === LV - 1); n++) {
+            const p = [o[0] + d[0] * (t + 1e-3), o[1] + d[1] * (t + 1e-3)]; if (p[0] < 0 || p[1] > 130) { t = 1e9; break; }
+            const v = [Math.floor(p[0] / s), Math.floor(p[1] / s)]; cells.push([v[0], v[1], l]); if (sol(l, v[0], v[1])) { hit = true; break; }
+            t = Math.min((v[0] * s - o[0]) / d[0], ((v[1] + 1) * s - o[1]) / d[1]); } }
+    return { o, d, t, cells, hit };
+}
+const sizeColor = { 1: C.bad, 2: '#f0a46a', 4: C.ray, 8: C.good, 32: C.cool };
+
+// ---------------------------------------------------------------- 단계
+const S = { eye: [5, 58], aim: [72, 24], m32: false, m8: false, m4: false, bricks: false,
+    hit: 52, lod: 200, mode: 0, frame: 0, dx: 2, dz: 3, split: false, levels: 3, batch: false, capOn: false,
+    cull: false, share: false, pick: [-1, -1], load: 11, drs: true, hist: [], scale: 1, ema: 0, burst: 0, view: 'move' };
+const toggle = (k, t) => ({ type: 'tg', k, t }), slider = (k, t, a, b, s, f) => ({ type: 'sl', k, t, a, b, s, f }), pick = (k, o) => ({ type: 'pick', k, o });
+
+const STAGES = [
+{ tab: '1. 빈 곳 건너뛰기', drag: true, cap: '노란 점을 끌어 시선을 바꿔 보세요. 색칠한 칸 하나가 레이의 걸음 하나입니다.',
+  title: '레이는 얼마나 자주 멈춰서 확인할까',
+  html: `<p>노란 선은 눈에서 나간 레이입니다. 처음에는 <b style="color:${C.bad}">빨간 1칸</b>씩 움직이며 복셀이 있는지 매번 확인합니다. 하늘을 지날 때도 똑같이 멈춥니다.</p><p>스위치를 켜면 비어 있다고 적어 둔 큰 칸을 <b style="color:${C.cool}">파란 칸</b>, <b style="color:${C.good}">초록 칸</b>처럼 한 번에 건너뜁니다. 땅이나 나뭇잎 가까이에서만 작은 칸으로 줄어듭니다.</p><p>‘저장 방식 보기’를 켜면 표면이 지나는 묶음만 <b style="color:${C.accent}">주황 테두리</b>로 저장된 것이 보입니다. 땅속은 꽉 찼다는 표시 하나면 됩니다.</p>`,
+  ctl: [toggle('m32', '32칸 빈 표시'), toggle('m8', '8칸(브릭) 빈 표시'), toggle('m4', '4칸, 2칸 빈 표시'), toggle('bricks', '저장 방식 보기')],
+  terms: [['레이', '빛이나 시선을 따라 쏘는 가상의 직선.', '픽셀에 무엇이 보이는지, 햇빛이 닿는지 알아내려면 처음 부딪히는 복셀을 찾아야 합니다. 이 게임은 화면·그림자·반사를 모두 레이로 구합니다.'],
+    ['브릭', '복셀 8×8×8개를 묶은 덩어리.', '복셀마다 빈자리까지 저장하면 1cm에서는 메모리가 금방 바닥납니다. 표면이 지나는 묶음만 저장하면 대부분의 공기와 땅속을 뺄 수 있습니다.'],
+    ['빈 표시(점유 마스크)', '큰 칸 안에 복셀이 하나라도 있는지 적은 비트.', '레이의 걸음 수를 줄입니다. 대신 지형이 바뀔 때마다 이 비트도 고쳐야 합니다.']],
+  leg: () => [[C.ray, '레이', 1], [C.bad, '1칸 걸음'], ...(S.m4 ? [['#f0a46a', '2칸'], [C.ray, '4칸']] : []), ...(S.m8 ? [[C.good, '8칸']] : []), ...(S.m32 ? [[C.cool, '32칸']] : []), ...(S.bricks ? [[C.accent, '저장한 브릭'], [C.vio, '꽉 참 표시만']] : [])],
+  draw() {
+    const k = W / NX, oy = H - 6, P = (x, y) => [x * k, oy - y * k]; drawWorld(k, oy);
+    let st = 0, so = 0;
+    for (let by = 0; by < NY / 8; by++) for (let bx = 0; bx < NX / 8; bx++) { let n = 0; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) n += vox[(by * 8 + y) * NX + bx * 8 + x] ? 1 : 0; if (n === 64) so++; else if (n) st++;
+        if (S.bricks && n) { const p = P(bx * 8, by * 8 + 8); box(p[0] + 1, p[1] + 1, 8 * k - 2, 8 * k - 2, n === 64 ? 'rgba(194,162,242,.35)' : null, n === 64 ? C.vio : C.accent, 1.5); } }
+    const sizes = [...(S.m32 ? [32] : []), ...(S.m8 ? [8] : []), ...(S.m4 ? [4, 2] : [])], d = norm([S.aim[0] - S.eye[0], S.aim[1] - S.eye[1]]), r = walk(S.eye, d, sizes);
+    for (const [x, y, s, h] of r.cells) { const p = P(x, y + s), c = h ? C.ray : sizeColor[s]; g.globalAlpha = .34; box(p[0], p[1], s * k, s * k, c); g.globalAlpha = 1; box(p[0] + .5, p[1] + .5, s * k - 1, s * k - 1, null, c); }
+    line(P(...S.eye), P(S.eye[0] + d[0] * r.t, S.eye[1] + d[1] * r.t), C.ray, 2.5); dot(P(...S.eye), C.text); dot(P(...S.aim), C.ray);
+    return [['레이의 걸음 수', fmt(r.cells.length)], ['저장한 브릭', st + ' / ' + NX * NY / 64], ['꽉 참 표시만 한 브릭', so]]; },
+  point(x, y) { const k = W / NX, p = [clamp(x / k, 1, NX - 1), clamp((H - 6 - y) / k, 1, NY - 1)]; if (!this.held) this.held = Math.hypot(p[0] - S.eye[0], p[1] - S.eye[1]) < Math.hypot(p[0] - S.aim[0], p[1] - S.aim[1]) ? 'eye' : 'aim'; S[this.held] = p; } },
+
+{ tab: '2. 멀수록 큰 복셀', drag: true, cap: '땅 위를 좌우로 끌면 그림자 레이가 출발하는 자리가 바뀝니다.',
+  title: '그림자 레이까지 끝까지 세밀할 필요는 없다',
+  html: `<p>세로 점선은 눈을 둘러싼 창의 경계입니다. 창 하나를 지날 때마다 복셀이 2배로 커집니다. 먼 복셀은 화면에서 어차피 몇 픽셀이라 작게 둘 이유가 없습니다.</p><p>노란 선은 땅에서 해를 향한 그림자 레이입니다. 슬라이더를 줄이면 출발점에서 조금만 멀어져도 <b style="color:${C.cool}">더 큰 복셀</b>로 갈아탑니다. 걸음은 줄지만, 너무 줄이면 가는 물체의 그림자가 뭉개집니다.</p><p class="real"><b>실제 측정:</b> 처음 넣었을 때는 그림자 시간이 4.23 → 4.14ms로 거의 그대로였습니다. 걸음의 대부분이 출발점 바로 옆 풀숲에서 나왔기 때문으로 보입니다(추정). 오래 걷는 레이의 상한을 정하는 용도로 남겼습니다.</p>`,
+  ctl: [slider('lod', '한 크기로 걷는 최대 거리', 8, 200, 4, v => v + '칸')],
+  terms: [['LOD', 'Level of Detail. 멀리 있는 것을 더 거칠게 나타내는 방법.', '5km 밖까지 1cm로 두면 저장할 수도, 그릴 수도 없습니다. 대가로 크기가 바뀌는 경계가 보일 수 있습니다.'],
+    ['그림자 레이', '표면에서 해를 향해 쏘는 레이. 무엇에든 막히면 그늘입니다.', '미리 구운 그림자는 땅을 파면 틀려집니다. 레이는 지금 있는 복셀을 그대로 확인합니다.']],
+  leg: () => [[C.ray, '그림자 레이', 1], [C.bad, '가장 작은 복셀로 걸은 칸'], [C.good, '2~4배'], [C.cool, '8배 이상'], [C.muted, '창의 경계', 1]],
+  draw() {
+    const k = W / SX, oy = H - 6, P = (x, y) => [x * k, oy - y * k];
+    for (let l = 0; l < LV; l++) { const s = 1 << l; for (let x = 0; x * s < SX; x++) { if (lvAt(x * s + .01) !== l && lvAt(x * s + s - .01) !== l) continue; for (let y = 0; y * s < 90; y++) { const m = sol(l, x, y); if (m) { const p = P(x * s, y * s + s); box(p[0], p[1], s * k + .3, s * k + .3, m === 1 ? '#5b4636' : m === 3 ? '#6b4a36' : '#76803f'); if (s * k > 3) box(p[0], p[1], s * k, s * k, null, 'rgba(8,10,17,.35)', .6); } } } }
+    for (let l = 0; l < LV - 1; l++) for (const sgn of [-1, 1]) { const x = EYE + sgn * 30 * (1 << l); if (x > 0 && x < SX) line(P(x, 0), P(x, 200), C.muted, 1, [4, 4]); }
+    const r = castShadow(S.hit, S.lod), { o, d, t } = r;
+    for (const [x, y, l] of r.cells) { const s = 1 << l, q = P(x * s, y * s + s); g.globalAlpha = .45; box(q[0], q[1], s * k, s * k, l === 0 ? C.bad : l < 3 ? C.good : C.cool); g.globalAlpha = 1; }
+    const e = Math.min(t, 400); line(P(...o), P(o[0] + d[0] * e, o[1] + d[1] * e), C.ray, 2.5); dot(P(...o), C.ray, 5); dot(P(EYE, ground(EYE / 2) * 2 + 9), C.text, 5); label('눈', P(EYE, 0)[0] - 6, P(0, ground(EYE / 2) * 2 + 15)[1], C.text);
+    return [['그림자 레이의 걸음', r.cells.length], ['가장 작은 복셀로 걸은 칸', r.cells.filter(c => c[2] === 0).length], ['결과', r.hit ? '막힘 (그늘)' : '해가 보임']]; },
+  point(x) { S.hit = clamp(x / (W / 256), 4, 200); } },
+
+{ tab: '3. 그림자 절반만', cap: '위는 화면의 픽셀 16×8개, 아래는 GPU가 실행하는 작업 그룹입니다. 작은 칸 하나가 레인 하나입니다.',
+  title: '절반만 쐈는데 왜 빨라지지 않았을까',
+  html: `<p>그림자 레이를 픽셀의 <b style="color:${C.good}">절반</b>에만 쏘고, 나머지는 이웃 값으로 채웁니다. 프레임마다 반대쪽 절반을 쏘므로 시간이 지나면 모든 픽셀이 채워집니다.</p><p>‘바둑판’에서는 쏘지 않는 픽셀도 그룹에 자리를 차지합니다. <b style="color:${C.bad}">빨간 레인</b>은 할 일이 없어도 옆 레인이 끝날 때까지 기다립니다. ‘압축’은 가로 두 픽셀을 레인 하나가 맡게 해 그룹 수 자체를 반으로 줄입니다.</p><p class="real" id="sh-real"></p>`,
+  ctl: [pick('mode', [[0, '모든 픽셀'], [1, '바둑판'], [2, '바둑판 + 압축']]), { type: 'btn', t: '다음 프레임', f: () => S.frame++ }],
+  terms: [['작업 그룹과 레인', 'GPU가 한꺼번에 실행하는 계산 묶음(여기서는 8×8)과, 그 안의 한 줄기.', '묶음 단위로 같은 명령을 실행해야 수천 개를 동시에 돌릴 수 있습니다. 대신 한 레인만 오래 걸려도 묶음 전체가 기다립니다.'],
+    ['바둑판 추적', '한 프레임에 한 칸 건너 하나씩만 계산하는 방법.', '비싼 레이를 반으로 줄입니다. 빠르게 움직이는 가는 그림자는 한 프레임 늦거나 조금 번질 수 있습니다.'],
+    ['이웃으로 채우기', '옆 픽셀 중 거리와 면의 방향이 비슷한 것만 섞는 방법.', '그냥 평균을 내면 나무의 그림자가 뒤쪽 땅으로 번집니다.']],
+  leg: () => [[C.good, '레이를 쏘는 픽셀·레인'], ...(S.mode ? [['#3a4460', '이웃으로 채우는 픽셀']] : []), ...(S.mode === 1 ? [[C.bad, '기다리기만 하는 레인']] : [])],
+  draw() {
+    const pw = Math.min((W - 24) / 16, H * .40 / 8), x0 = (W - pw * 16) / 2, y0 = 26, on = (x, y) => S.mode === 0 || ((x + y + S.frame) & 1) === 0; label('화면', x0, 17);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) box(x0 + x * pw + 1, y0 + y * pw + 1, pw - 2, pw - 2, on(x, y) ? C.good : '#3a4460');
+    const gy = y0 + pw * 8 + 34, n = S.mode === 2 ? 1 : 2, gw = Math.min((W - 24 - 20) / 16, (H - gy - 8) / 8), gx = (W - gw * 16 - 20) / 2; label('작업 그룹 (8×8 레인)', gx, gy - 9); let busy = 0;
+    for (let i = 0; i < 2; i++) { const bx = gx + i * (gw * 8 + 20); if (i >= n) { box(bx, gy, gw * 8, gw * 8, null, C['line-2']); label('필요 없음', bx + gw * 4, gy + gw * 4 + 4, C.muted, 'center'); continue; }
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const b = S.mode === 2 || on(x + i * 8, y); busy += b; box(bx + x * gw + 1, gy + y * gw + 1, gw - 2, gw - 2, b ? C.good : C.bad); } }
+    $('sh-real').innerHTML = S.mode === 1 ? '<b>실제 측정(바둑판, D3D12):</b> 초원 3.69 → 3.83ms, 습지 2.49 → 2.31ms. 레이를 반으로 줄였는데도 이득이 거의 없었습니다.' : S.mode === 2 ? '<b>실제 측정(압축 전 → 후, Vulkan, 정지 화면):</b> 초원 2.64 → 1.58ms, 습지 2.23 → 1.34ms, 숲 2.28 → 1.46ms.' : '<b>실제 측정(모든 픽셀, D3D12):</b> 초원 3.69ms, 습지 2.49ms.';
+    return [['쏜 레이', busy], ['실행한 그룹', n], ['일한 레인', Math.round(busy / n / 64 * 100) + '%']]; } },
+
+{ tab: '4. 움직일 때 만들기', cap: '위에서 내려다본 창입니다. 눈이 오른쪽 아래로 움직여 창이 점선에서 실선 자리로 옮겨 갔습니다.',
+  title: '새로 들어온 칸만, 겹치지 않게, 한 번에',
+  html: `<p>창이 움직이면 <b style="color:${C.cool}">파란 층</b>과 <b style="color:${C.good}">초록 층</b>만 새로 만듭니다. 나머지는 저장해 둔 것을 그대로 씁니다.</p><p>두 층을 그대로 만들면 <b style="color:${C.bad}">빨간 모서리</b>가 겹칩니다. 차례로 처리하면 일만 두 번 하지만, 한꺼번에 처리하면 같은 칸의 저장 자리 번호가 두 번 반납되어 나중에 두 브릭이 한 자리를 쓰게 됩니다. 그래서 먼저 겹치지 않게 나눈 뒤 모든 층을 한꺼번에 처리합니다.</p><p>아래 막대는 프레임마다 만드는 양입니다. ‘한 프레임 상한’을 켜면 높은 막대가 여러 프레임으로 나뉩니다.</p><p class="real"><b>실제 측정(숲 걷기, 지형 생성에 든 평균 GPU 시간):</b> 한꺼번에 처리하기만으로는 1.57 → 1.63ms로 나아지지 않았습니다. 5단계의 나무 계산 줄이기와 상한까지 넣은 뒤 약 1.1ms가 됐습니다.</p>`,
+  ctl: [slider('dx', '오른쪽으로 움직인 칸', 0, 5, 1, v => v), slider('dz', '아래로 움직인 칸', 0, 5, 1, v => v), toggle('split', '겹치지 않게 나누기'), slider('levels', '함께 움직이는 창의 수', 1, 6, 1, v => v), toggle('batch', '모아서 한 번에 처리'), toggle('capOn', '한 프레임 상한')],
+  terms: [['창', '눈을 중심으로 저장해 두는 정해진 크기의 상자. 복셀 크기마다 하나씩 모두 11개입니다.', '세계 전체는 저장할 수 없습니다. 눈 주변만 들고 다니며 지나간 자리를 새 칸으로 다시 씁니다.'],
+    ['배리어', '앞 계산이 다 끝날 때까지 GPU를 기다리게 하는 표시.', '높이를 구하기 전에 복셀을 만들면 틀린 땅이 나옵니다. 하지만 자주 넣을수록 GPU가 노는 시간이 늘어납니다.'],
+    ['자리 반납', '더 필요 없는 브릭의 번호를 목록에 돌려놓는 일.', '돌려놓지 않으면 걷는 동안 저장소가 가득 찹니다. 두 번 돌려놓으면 서로 다른 브릭이 같은 자리를 덮어씁니다.']],
+  leg: () => [[C.cool, '가로로 들어온 층'], [C.good, '세로로 들어온 층'], ...(!S.split && S.dx && S.dz ? [[C.bad, '두 번 처리되는 칸']] : []), ['#2b334a', '그대로 쓰는 칸'], [C.accent, '프레임마다 만드는 양']],
+  draw() {
+    const N = 16, top = H * .66, k = Math.min((top - 22) / (N + 5), (W - 20) / (N + 5)), x0 = (W - k * (N + 5)) / 2, y0 = 10; let dup = 0, fresh = 0;
+    box(x0, y0, N * k, N * k, null, C.muted); 
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const nx = x >= N - S.dx, nz = z >= N - S.dz, px = x0 + (x + S.dx) * k, py = y0 + (z + S.dz) * k; let c = '#2b334a'; if (nx && nz && !S.split) { c = C.bad; dup++; } else if (nx) c = C.cool; else if (nz) c = C.good; if (nx || nz) fresh++; box(px + .7, py + .7, k - 1.4, k - 1.4, c); }
+    g.setLineDash([4, 4]); box(x0, y0, N * k, N * k, null, C.muted, 1.5); g.setLineDash([]); box(x0 + S.dx * k, y0 + S.dz * k, N * k, N * k, null, C.text, 1.5);
+    // 프레임별 생성량: 창 l은 2^l 프레임마다 한 층
+    const F = 32, by = H - 20, bh = H - top - 46, want = []; for (let f = 0; f < F; f++) { let w = 0; for (let l = 0; l < S.levels; l++) if (f % (1 << l) === 0) w++; want.push(w); }
+    const out = []; let left = 0; for (const w of want) { if (S.capOn) { left += w; const m = Math.min(left, 2); out.push(m); left -= m; } else out.push(w); }
+    const bw = (W - 24) / F; label('프레임마다 만드는 층의 수 (모형)', 12, top + 14); out.forEach((v, i) => box(12 + i * bw + 1, by - v / 6 * bh, bw - 2, v / 6 * bh, C.accent)); line([12, by], [W - 12, by], C['line-2'], 1); label('시간 →', W - 12, by + 14, C.muted, 'right');
+    const regions = S.levels * ((S.dx ? 1 : 0) + (S.dz ? 1 : 0)), ok = S.batch && (S.split || !S.dx || !S.dz);
+    return [['새로 만드는 칸', fresh + ' / ' + N * N], ['두 번 처리되는 칸', dup], ['기다리는 횟수(배리어)', ok ? (regions ? 5 : 0) : regions * 5], ['가장 바쁜 프레임', Math.max(...out) + '층'], ...(S.batch && !ok ? [['한 번에 처리', '겹쳐서 불가']] : [])]; } },
+
+{ tab: '5. 나무 계산 줄이기', drag: true, cap: '큰 네모는 브릭, 숫자는 그 안의 복셀마다 검사하는 잎 덩어리의 수입니다. 네모를 누르면 관련된 덩어리가 밝아집니다.',
+  title: '복셀마다 묻지 말고 브릭에 한 번만 묻기',
+  html: `<p>둥근 나무의 잎은 <b style="color:${C.grass}">공 모양 덩어리 8개</b>를 겹친 것입니다. 복셀이 잎인지 알려면 가장 가까운 덩어리를 찾아야 하므로, 복셀 하나가 8개를 모두 계산했습니다.</p><p>‘브릭마다 먼저 고르기’를 켜면 브릭 가운데에서 한 번 재고, 그 브릭에 닿을 수 없는 덩어리를 뺍니다. 숫자가 0이 된 브릭은 만들 필요도 없습니다.</p><p>잎의 들쭉날쭉한 무늬도 브릭마다 격자점 값을 한 번만 구해 복셀들이 나눠 씁니다.</p><p class="real"><b>실제 측정(숲 걷기, 지형 생성에 든 평균 GPU 시간):</b> 고르기 1.63 → 1.19ms, 무늬 나눠 쓰기와 한 프레임 상한까지 약 1.1ms. 가장 느린 1% 프레임은 45.5 → 54.3fps.</p>`,
+  ctl: [toggle('cull', '브릭마다 먼저 고르기'), toggle('share', '잎 무늬 나눠 쓰기')],
+  terms: [['거리 식', '어떤 점이 물체 표면에서 얼마나 떨어졌는지 알려 주는 식. 안쪽은 음수입니다.', '나무를 통째로 저장하지 않고 필요한 자리만 만들 수 있습니다. 또 ‘이 브릭에는 절대 닿지 않는다’를 한 번에 판단할 수 있습니다.'],
+    ['노이즈', '매끄럽게 이어지는 불규칙한 무늬.', '없으면 나뭇잎이 매끈한 공으로 보입니다. 3D에서는 점 하나에 주변 격자점 8개를 계산해야 해서 비쌉니다.']],
+  leg: () => [[C.grass, '잎 덩어리'], ['#6b4a36', '줄기'], ['#3a2f16', '검사가 적은 브릭'], ['#a86a1c', '검사가 많은 브릭']],
+  draw() {
+    const T = tree, k = Math.min(W / T.w, H / T.h), ox = (W - T.w * k) / 2, oy = (H - T.h * k) / 2, B = T.b; let evals = 0, made = 0, noise = 0;
+    const near = (bx, by) => { const c = [bx * B + B / 2, by * B + B / 2], r = B * .71, d = T.blobs.map(b => Math.hypot(c[0] - b[0], c[1] - b[1]) - b[2]), m = Math.min(...d); return m > r + 2 ? [] : d.map((v, i) => v - r < m + r ? i : -1).filter(i => i >= 0); };
+    for (const b of T.blobs) { g.fillStyle = 'rgba(169,184,90,.30)'; g.beginPath(); g.arc(ox + b[0] * k, oy + b[1] * k, b[2] * k, 0, 7); g.fill(); }
+    box(ox + (T.cx - 3) * k, oy + 74 * k, 6 * k, (T.h - 74) * k, '#6b4a36');
+    const sel = S.pick, list = sel[0] >= 0 ? (S.cull ? near(...sel) : T.blobs.map((_, i) => i)) : [];
+    for (const i of list) { const b = T.blobs[i]; g.strokeStyle = C.grass; g.lineWidth = 2.5; g.beginPath(); g.arc(ox + b[0] * k, oy + b[1] * k, b[2] * k, 0, 7); g.stroke(); }
+    for (let y = 0; y * B < 88; y++) for (let x = 0; x * B < T.w; x++) { const n = S.cull ? near(x, y).length : 8; if (n) made++; evals += n * 64; noise += n ? (S.share ? 9 : 64 * 4) : 0; const px = ox + x * B * k, py = oy + y * B * k, s = B * k; if (n) box(px, py, s, s, `rgba(${168 * n / 8 + 30},${106 * n / 8 + 30},28,${.18 + .30 * n / 8})`); box(px, py, s, s, null, x === sel[0] && y === sel[1] ? C.ray : 'rgba(154,163,186,.35)', x === sel[0] && y === sel[1] ? 2.5 : 1); if (s > 15) label(n, px + s / 2, py + s / 2 + 4, n ? C.text : C['line-2'], 'center'); }
+    return [['만드는 브릭', made], ['덩어리 검사', fmt(evals) + '번'], ['잎 무늬 격자점 계산', fmt(noise) + '번']]; },
+  point(x, y) { const T = tree, k = Math.min(W / T.w, H / T.h), bx = Math.floor((x - (W - T.w * k) / 2) / k / T.b), by = Math.floor((y - (H - T.h * k) / 2) / k / T.b); S.pick = bx >= 0 && by >= 0 && bx * T.b < T.w && by * T.b < 88 ? [bx, by] : [-1, -1]; } },
+
+{ tab: '6. 해상도 조절', cap: '왼쪽에서 오른쪽으로 시간이 흐릅니다. 게임과 같은 조절 식을 가상의 부하에 적용한 모형입니다.', live: true,
+  title: '갑자기 무거워져도 60fps 선을 넘지 않게',
+  html: `<p><b style="color:${C.accent}">주황 선</b>은 프레임에 걸린 GPU 시간, <b style="color:${C.bad}">빨간 선</b>은 60fps를 지키는 한계(16.7ms)입니다.</p><p>시간이 목표(11.5ms)를 넘으면 <b style="color:${C.cool}">파란 선</b>인 내부 해상도를 빠르게 낮추고, 여유가 생기면 천천히 올립니다. 올리기도 빠르게 하면 해상도가 계속 출렁입니다.</p><p>줄어든 픽셀은 여러 프레임의 값을 모아 원래 크기로 되살립니다. 꺼 두고 ‘갑자기 무겁게’를 눌러 비교해 보세요.</p><p class="real"><b>실제 측정(걷기·달리기, 느린 1% 프레임):</b> 초원 42.1 → 62.8fps, 습지 55.0 → 70.5fps. 내부 해상도는 평균 94~100%였고, 가장 낮을 때 71%였습니다.</p>`,
+  ctl: [toggle('drs', '동적 해상도'), slider('load', '원래 해상도에서 걸리는 시간', 7, 20, .5, v => v.toFixed(1) + 'ms'), { type: 'btn', t: '갑자기 무겁게 (0.8초)', f: () => { S.burst = 50; } }],
+  terms: [['동적 해상도', '바쁠 때만 적은 픽셀로 그린 뒤 화면 크기로 키우는 방법.', '레이를 쏘는 비용은 픽셀 수를 거의 그대로 따라갑니다. 효과를 끄지 않고도 줄일 수 있지만, 그동안 가는 선이 조금 흐려집니다.'],
+    ['TAA 업스케일', '매 프레임 조금씩 다른 위치를 그리고, 지난 화면을 움직임에 맞춰 모으는 방법.', '한 프레임의 픽셀이 부족해도 몇 프레임이면 빈자리가 채워집니다. 처음 드러난 곳은 모을 값이 없어 잠깐 거칩니다.'],
+    ['느린 1% 프레임', '가장 오래 걸린 1% 프레임의 평균을 fps로 바꾼 값.', '평균이 90fps여도 가끔 멈칫하면 끊겨 보입니다. 평균만 보면 그 순간이 가려집니다.']],
+  leg: () => [[C.accent, 'GPU 시간', 1], [C.cool, '내부 해상도', 1], [C.bad, '16.7ms', 1], [C.muted, '목표 11.5ms', 1]],
+  tick() {
+    const noise = .35 * Math.sin(performance.now() / 260) + .25 * (Math.random() - .5), full = S.load * (S.burst-- > 0 ? 1.75 : 1) + noise, ms = 1.4 + (full - 1.4) * S.scale * S.scale;
+    S.ema = S.ema ? S.ema + (ms - S.ema) * (ms > S.ema ? .5 : .1) : ms;
+    if (!S.drs) S.scale = 1; else { const want = clamp(S.scale * Math.sqrt(11.5 / S.ema), .7, 1); if (want < S.scale - .01) S.scale += (want - S.scale) * .35; else if (want > S.scale + .03 || (want === 1 && want > S.scale)) S.scale = Math.min(S.scale + .002, want); }
+    S.hist.push([ms, S.scale]); if (S.hist.length > 300) S.hist.shift(); },
+  draw() {
+    const L = 44, R = W - 44, top = 20, bot = H - 22, Y = ms => bot - ms / 30 * (bot - top), Z = s => bot - (s - .6) / .4 * (bot - top) * .98;
+    for (const v of [0, 10, 20, 30]) { line([L, Y(v)], [R, Y(v)], C.line, 1); label(v + 'ms', L - 6, Y(v) + 4, C.muted, 'right'); }
+    for (const v of [.6, .8, 1]) label(Math.round(v * 100) + '%', R + 6, Z(v) + 4, C.cool);
+    line([L, Y(16.667)], [R, Y(16.667)], C.bad, 2); line([L, Y(11.5)], [R, Y(11.5)], C.muted, 1.5, [5, 5]);
+    const X = i => L + (R - L) * i / 299; for (const [j, col, f] of [[1, C.cool, Z], [0, C.accent, Y]]) { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); S.hist.forEach((h, i) => i ? g.lineTo(X(i), f(Math.min(h[j], 30))) : g.moveTo(X(i), f(Math.min(h[j], 30)))); g.stroke(); }
+    const n = S.hist.length, over = S.hist.filter(h => h[0] > 16.667).length, last = S.hist[n - 1] || [0, 1];
+    return [['지금 GPU 시간', last[0].toFixed(1) + 'ms'], ['내부 해상도', Math.round(last[1] * 100) + '%'], ['16.7ms를 넘은 프레임', over + ' / ' + n]]; } },
+
+{ tab: '7. 실제로 잰 결과', dom: true, cap: '모두 게임에서 잰 값입니다. 막대는 묶음 안에서만 비교하세요.',
+  title: '무엇이 효과가 있었고, 무엇은 아니었나',
+  html: `<p>‘이동 벤치’는 마지막 상태에서 걷고 달리고 날면서 잰 프레임입니다. ‘하나씩 바꾼 비교’는 한 가지를 넣기 전과 뒤입니다.</p><p>‘효과가 없던 것’도 함께 남깁니다. 그럴듯해 보여도 재 보면 느려지거나 차이가 없는 경우가 있었습니다.</p><p>비교마다 잰 장소와 조건이 다르므로 서로 다른 묶음의 숫자를 더하거나 빼지 마세요.</p>`,
+  ctl: [pick('view', [['move', '이동 벤치'], ['ab', '하나씩 바꾼 비교'], ['no', '효과가 없던 것'], ['etc', '그 밖의 결정']])],
+  terms: [['기준 대비 비율', '레이 추적 시간을, 거의 바뀌지 않는 마무리 단계(합성·시간 누적·색 보정)의 시간으로 나눈 값.', 'GPU 클럭이 떨어지면 모든 단계가 함께 느려집니다. 나누면 그 영향이 대부분 지워져 바꾼 것의 차이만 남습니다.']],
+  leg: () => [], draw: () => null },
+];
+const tree = (() => { const cx = 72, b = 8, blobs = [[cx, 30, 22]]; for (let i = 1; i < 8; i++) { const a = i * 2.4 + .4; blobs.push([cx + Math.cos(a) * (18 + 10 * hash(i, 1)) * 1.15, 44 + 16 * (hash(i, 2) - .5) * 2, 15 + 6 * hash(i, 3)]); } return { w: 144, h: 104, cx, b, blobs }; })();
+function norm(v) { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; }
+function drawWorld(k, oy) { const col = { 1: '#5b4636', 2: '#76803f', 3: '#6b4a36' }; for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const m = vox[y * NX + x]; if (m) box(x * k, oy - (y + 1) * k, k + .3, k + .3, col[m]); } }
+
+// ---------------------------------------------------------------- 7단계: 측정값
+const MOVE = [['황금 초원 걷기·달리기', 88.8, 62.8, '5 / 1,332', 84.7, 42.1], ['단풍 숲', 96.3, 74.5, '0 / 1,445', 94.3, 66.0], ['벚꽃 언덕', 95.7, 70.2, '0 / 1,435', 99.2, 71.6], ['장미 사막', 113.3, 99.7, '0 / 1,700', 110.0, 96.7], ['반딧불 습지', 91.2, 70.5, '0 / 1,369', 84.0, 55.0], ['노을 설산', 108.8, 80.8, '0 / 1,632', 112.3, 100.9], ['비행 초속 20m', 125.5, 77.9, '2 / 3,764', 110.2, 84.6], ['비행 초속 40m', 115.1, 83.1, '1 / 3,455', 107.7, 91.4]];
+const pair = (t, unit, rows, note, worse) => { const m = Math.max(...rows.map(r => r[1])); return `<div class="bar"><h4>${t}</h4>${rows.map((r, i) => `<div class="row num"><span class="t">${r[0]}</span><span class="b" style="--c:${i === 0 ? '#5b6788' : worse ? C.bad : C.good};width:${r[1] / m * 100}%"></span><span>${r[1]}${unit}</span></div>`).join('')}<p>${note}</p></div>`; };
+const DOM = {
+  move: () => `<div class="tbl"><table><thead><tr><th>1920×1080</th><th style="text-align:right">평균 fps</th><th style="text-align:right">느린 1%</th><th style="text-align:right">16.7ms 초과</th><th style="text-align:right">해상도 고정 시<br>평균 / 느린 1%</th></tr></thead><tbody>${MOVE.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1].toFixed(1)}</td><td class="num">${r[2].toFixed(1)}</td><td class="num">${r[3]}</td><td class="num">${r[4].toFixed(1)} / ${r[5].toFixed(1)}</td></tr>`).join('')}</tbody></table></div><p class="cap" style="margin-top:12px">햇빛 그림자·간접광·반사를 모두 켠 상태. 걷기 구간은 15초, 고정 해상도는 10초씩 쟀습니다. 초원의 5프레임은 실행 직후 첫 구간에서 나왔고, 초원을 두 번째 순서로 다시 재니 0 / 1,477이었습니다.</p>`,
+  ab: () => `<div class="bars">${[
+    pair('걸음 계산에서 변수로 축 고르기 없애기', 'ms', [['전', 14.5], ['후', 12.8]], '벡터의 몇 번째 값을 쓸지 실행 중에 정하는 코드를, 세 축을 모두 계산하고 맞는 것만 남기는 식으로 바꿨습니다. 초원을 25m 위에서 본 정지 화면의 GPU 전체 시간.'),
+    pair('그림자 바둑판을 레인에 맞춰 압축', 'ms', [['압축 전', 2.64], ['압축 후', 1.58]], '초원 정지 화면의 그림자 시간(Vulkan).'),
+    pair('나무 부분을 브릭마다 먼저 고르기', 'ms', [['전', 1.63], ['후', 1.19]], '숲을 걷는 동안 지형 생성에 든 평균 GPU 시간.'),
+    pair('동적 해상도 (초원, 느린 1%)', 'fps', [['고정', 42.1], ['동적', 62.8]], '이 묶음만 값이 클수록 좋습니다.'),
+    pair('그래픽 API 바꾸기', 'ms', [['D3D12', 14.97], ['Vulkan', 13.7]], '초원 정지 화면의 GPU 전체 시간, 약 8% 차이. 다른 장소에서는 기준 대비 비율이 6~9% 낮거나 5% 높아, 늘 빠르다고는 말할 수 없습니다.')].join('')}</div>`,
+  no: () => `<div class="bars">${[
+    pair('되돌림: 4³칸 안을 메모리 읽지 않고 도는 안쪽 반복문', '', [['원래', 11.6], ['안쪽 반복문', 13.0]], '기준 대비 비율(낮을수록 빠름). 읽기는 줄었지만 레이마다 도는 횟수가 달라, 서로 기다리는 시간이 더 커진 것으로 보입니다(추정).', true),
+    pair('되돌림: 2칸 건너뛰기 빼기', '', [['원래', 11.6], ['뺀 뒤', 13.0]], '검사를 하나 줄이면 빠를 것 같았지만 걸음이 늘어 더 느렸습니다.', true),
+    pair('차이 없음: 풀 픽셀의 법선 계산 생략', '', [['전', 8.78], ['후', 9.1]], '숲에서는 7.34 → 7.25. 흔들리는 범위 안이라 효과를 확인하지 못했습니다. 코드가 단순해져 남겼습니다.', true),
+    pair('차이 없음: 보조 레이의 거리별 크기 제한', 'ms', [['전', 4.23], ['후', 4.14]], '처음 넣었을 때의 그림자 시간.'),
+    pair('차이 없음: 생성 작업 모으기만 했을 때', 'ms', [['전', 1.57], ['후', 1.63]], '숲 걷기의 평균 생성 시간. 프레임마다 나누는 상한과 나무 계산 줄이기를 함께 넣은 뒤에야 줄었습니다.', true)].join('')}</div>`,
+  etc: () => `<div class="tbl"><table><thead><tr><th>결정</th><th>무엇인지</th><th>왜 그렇게 했는지</th></tr></thead><tbody>
+    <tr><td>판 자리를 도형 목록으로</td><td>파기와 놓기를 바뀐 복셀이 아니라 ‘어디에 크기 얼마의 구나 상자’로 적습니다.</td><td>1m 구 하나가 복셀로는 약 52만 개입니다. 도형 하나면 저장이 작고, 복셀 크기가 다른 11개 창에 똑같이 적용되며, 되돌리기는 마지막 줄을 지우면 됩니다. 대신 한 곳에 수천 번 겹치면 그곳을 만들 때 느려집니다.</td></tr>
+    <tr><td>정수 센티미터 좌표</td><td>지형 식과 위치를 소수가 아니라 정수 cm로 계산합니다.</td><td>32비트 소수는 멀리 갈수록 눈금이 굵어져 땅이 떨리고 나무가 어긋납니다. 실제로 15,000km 밖에서 브릭 양 끝 좌표를 더하는 식(<code>lo + hi</code>)이 32비트를 넘쳐 나무가 사라졌고, 먼저 빼고 나서 더하도록 고쳤습니다.</td></tr>
+    <tr><td>프레임마다 만드는 양의 상한</td><td>가장 작은 창은 보통 한 층씩, 나머지 창은 한 프레임에 하나만 옮깁니다.</td><td>여러 창이 같은 프레임에 겹치면 그 프레임만 길어집니다. 창은 보이는 거리보다 넉넉해서 몇 프레임 늦어도 빈 곳이 보이지 않습니다.</td></tr></tbody></table></div>` };
+
+// ---------------------------------------------------------------- 화면 구성
+STAGES.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.textContent = s.tab; b.onclick = () => go(i); b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = (i + d + STAGES.length) % STAGES.length; go(n); $('tabs').children[n].focus(); } }; $('tabs').append(b); });
+function go(i) {
+    cur = i; const s = STAGES[i];
+    [...$('tabs').children].forEach((b, j) => { b.setAttribute('aria-selected', i === j); b.tabIndex = i === j ? 0 : -1; });
+    $('tabs').children[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    $('cap').textContent = s.cap; $('desc').innerHTML = `<h2>${s.title}</h2>${s.html}`; $('wrap').hidden = !!s.dom; $('dom').hidden = !s.dom; $('readbox').hidden = !!s.dom; $('wrap').classList.toggle('drag', !!s.drag);
+    $('terms').innerHTML = s.terms.map(t => `<div class="term"><dt>${t[0]}</dt><dd>${t[1]}</dd><dd><b>왜 쓰나</b>${t[2]}</dd></div>`).join('');
+    controls(s); touch(); if (location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+}
+function controls(s) {
+    const box = $('ctl'); box.textContent = '';
+    for (const c of s.ctl) {
+        if (c.type === 'tg') { const l = document.createElement('label'); l.className = 'tg'; l.append(c.t); const i = document.createElement('input'); i.type = 'checkbox'; i.checked = S[c.k]; i.onchange = () => { S[c.k] = i.checked; touch(); }; l.append(i); box.append(l); }
+        else if (c.type === 'sl') { const l = document.createElement('label'); l.className = 'sl'; const t = document.createElement('span'), o = document.createElement('b'), i = document.createElement('input'); o.className = 'num'; o.textContent = c.f(S[c.k]); t.append(c.t, o); Object.assign(i, { type: 'range', min: c.a, max: c.b, step: c.s }); i.value = S[c.k]; i.oninput = () => { S[c.k] = +i.value; o.textContent = c.f(S[c.k]); touch(); }; l.append(t, i); box.append(l); }
+        else { const d = document.createElement('div'); d.className = 'btns'; const list = c.type === 'btn' ? [[null, c.t]] : c.o; for (const [v, t] of list) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (c.type === 'pick') b.setAttribute('aria-pressed', S[c.k] === v); b.onclick = () => { if (c.type === 'btn') c.f(); else { S[c.k] = v; [...d.children].forEach((e, j) => e.setAttribute('aria-pressed', list[j][0] === v)); } touch(); }; d.append(b); } box.append(d); }
+    }
+}
+function resize() { const r = $('wrap').getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2), w = Math.round(r.width * q), h = Math.round(r.height * q); if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; dirty = true; } W = r.width; H = r.height; g.setTransform(q, 0, 0, q, 0, 0); }
+let held = false;
+const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+cv.addEventListener('pointerdown', e => { const s = STAGES[cur]; if (!s.point) return; held = true; s.held = null; cv.setPointerCapture(e.pointerId); s.point(...pos(e)); touch(); });
+cv.addEventListener('pointermove', e => { if (held) { STAGES[cur].point(...pos(e)); touch(); } });
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { held = false; });
+function paint() {
+    const s = STAGES[cur]; if (!s.dom) resize();
+    if (!dirty) return; dirty = false;
+    if (s.dom) { $('dom').innerHTML = DOM[S.view](); $('legend').textContent = ''; return; }
+    g.clearRect(0, 0, W, H); const r = s.draw();
+    $('read').innerHTML = r.map(x => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('');
+    $('legend').innerHTML = s.leg().map(l => `<span><i class="${l[2] ? 'ln' : ''}" style="background:${l[0]};border-color:${l[0]}"></i>${l[1]}</span>`).join('');
+}
+const touch = () => { dirty = true; paint(); };
+function frame() { const s = STAGES[cur]; if (s.tick) { s.tick(); dirty = true; } paint(); requestAnimationFrame(frame); }
+addEventListener('resize', () => { dirty = true; });
+for (let i = 0; i < 240; i++) STAGES[5].tick();
+for (let x = 58; x > 40; x -= .5) { const r = castShadow(x, 200); if (!r.hit && r.cells.length > 60) { S.hit = x; break; } }
+go(clamp((parseInt(location.hash.slice(1)) || 1) - 1, 0, STAGES.length - 1)); frame();
+})();
+</script>
+</body>
+</html>
