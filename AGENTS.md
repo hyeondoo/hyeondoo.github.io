@@ -91,6 +91,7 @@
 
 - 주제어는 **기존 단어를 먼저 재사용**하세요: `높이맵`, `깊이 버퍼`, `프리즘 셸`, `자체 그림자`, `복셀`, `간접광`, `격자 시뮬레이션`, `바뀐 곳만 갱신`, `카메라를 따르는 격자`, `셰이더 배우기`, `행렬 계산`, `Godot`. 문서가 실제로 다루는 내용만 답니다.
 - 맞는 주제가 없을 때만 새 `<section class="topic" data-topic="영문 id" style="--c: 색상">`을 기존 묶음과 같은 구조로 추가합니다.
+- **실제로 만든 프로젝트**의 문서는 개념 주제에 섞지 않고 프로젝트마다 주제 하나로 묶습니다. 제목은 `프로젝트: <이름>`, 제목 위에는 `<span class="project-badge">실제 진행한 프로젝트</span>`를 넣고, 목록의 맨 앞에 둡니다. 예: `data-topic="godot"`. 만들지 않은 기능이나 재지 않은 값을 결과처럼 적지 마세요.
 
 ### 3.2 참고 링크 추가
 
@@ -132,6 +133,21 @@
 
 `index.html`과 같은 주제로 묶었습니다. 구현할 기법을 고를 때는 **이럴 때** 열을 먼저 보세요.
 
+### 프로젝트: Godot 복셀 렌더러
+
+개념 설명이 아니라 **실제로 진행한 프로젝트**의 기록입니다. Godot 4.8로 만든 렌더러 하나를 부분별로 나눴고, 성능은 RTX 4070 Laptop에서 쟀습니다. 재지 않았거나 추정한 값은 각 명세서의 0절에 적혀 있습니다. 처음이라면 `godot_voxel_renderer`부터 보세요.
+
+| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
+| :--- | :--- | :--- | :--- |
+| 작은 복셀 렌더러를 처음부터 설계하거나 어디가 느린지 찾을 때 | [`godot_voxel_renderer.html`](./godot_voxel_renderer.html) | [`agents/godot_voxel_renderer.md`](./agents/godot_voxel_renderer.md) | 전체 구조: 처리 순서, 단계별 4K·이동 중 측정값, 측정 방법, Godot 4.8에서 겪은 문제 (측정 막대 + 전체 명세서) |
+| 작은 복셀로 수백 m를 보여 주면서 메모리를 아낄 때 | [`voxel_lod_clipmap.html`](./voxel_lod_clipmap.html) | [`agents/voxel_lod_clipmap.md`](./agents/voxel_lod_clipmap.md) | 겹친 상자 LOD: 나머지 자리 저장, 바뀐 층만 채우기, 몰아서 옮기기, 경계 섞기 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
+| 복셀 데이터가 메모리를 너무 많이 쓰거나 레이가 느릴 때 | [`voxel_sparse_bricks.html`](./voxel_sparse_bricks.html) | [`agents/voxel_sparse_bricks.md`](./agents/voxel_sparse_bricks.md) | 표면 묶음 저장: 방향별 빈 거리, 자리 관리, 저장 방식별 메모리와 속도 비교 (2D 격자 시뮬레이터 + 3D GPU 구현 명세서) |
+| 해상도를 올리면 복셀 레이 비용이 너무 커질 때 | [`voxel_face_raster.html`](./voxel_face_raster.html) | [`agents/voxel_face_raster.md`](./agents/voxel_face_raster.md) | 보이는 면 그리기: 비트로 면 찾기, 두 번에 나눈 가려짐 검사, 복셀 번호 화면, 방식별 측정 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
+| 복셀 한 칸을 한 색으로 칠하면서 그림자와 간접광 비용을 줄일 때 | [`voxel_light_cache.html`](./voxel_light_cache.html) | [`agents/voxel_light_cache.md`](./agents/voxel_light_cache.md) | 복셀 빛 저장: 보이는 복셀만 넣는 해시 표, 캐시 줄에 맞춘 배치, 저장한 방향으로 GGX 번들거림 (2D 시뮬레이터 + 3D GPU 구현 명세서) |
+| DDGI를 넓은 야외 지형에 넣었더니 프로브가 너무 많을 때 | [`voxel_probe_clipmap.html`](./voxel_probe_clipmap.html) | [`agents/voxel_probe_clipmap.md`](./agents/voxel_probe_clipmap.md) | 넓은 지형의 DDGI: 프로브 켜기·옮기기, 새 칸만 찾기, 갱신 차례, 같은 방향 레이 묶기 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
+| 끝없는 지형을 저장하지 않고 만들거나 멀리서 지형이 깨질 때 | [`voxel_infinite_terrain.html`](./voxel_infinite_terrain.html) | [`agents/voxel_infinite_terrain.md`](./agents/voxel_infinite_terrain.md) | 끝없는 지형: 기후 섞기, 칸마다 나무 하나, 0.5mm 정수 좌표, GPU마다 같은 답, 원점 옮기기 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
+| 물리 엔진의 메시 없이 복셀 지형을 걷게 할 때 | [`voxel_character_collision.html`](./voxel_character_collision.html) | [`agents/voxel_character_collision.md`](./agents/voxel_character_collision.md) | 복셀 충돌: 축마다 이동, 올라서기와 비탈 제한, 눈 높이 보정, GPU에서 비동기로 받은 상자 (2D 단면 시뮬레이터 + 3D 구현 명세서) |
+
 ### 표면 요철
 
 | 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
@@ -152,21 +168,6 @@
 | 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
 | :--- | :--- | :--- | :--- |
 | 블록 월드의 면 수를 줄이고 청크를 빨리 다시 만들 때 | [`voxel_meshing_optimizations.html`](./voxel_meshing_optimizations.html) | [`agents/voxel_meshing_optimizations.md`](./agents/voxel_meshing_optimizations.md) | 복셀 청크 메싱: 비트 단위 면 컬링, Binary Greedy 병합(재질·AO 조건), 8바이트 사각형 패킹, Global Lattice (2D 격자 시뮬레이터 + 3D 엔진 구현 명세서) |
-
-### Godot 복셀 렌더러
-
-Godot 4.8로 만든 렌더러 하나를 부분별로 나눈 문서입니다. 처음이라면 `godot_voxel_renderer`부터 보세요.
-
-| 이럴 때 | 인터랙티브 문서 (사람용) | 에이전트 명세서 (AI 구현용) | 설명 |
-| :--- | :--- | :--- | :--- |
-| 작은 복셀 렌더러를 처음부터 설계하거나 어디가 느린지 찾을 때 | [`godot_voxel_renderer.html`](./godot_voxel_renderer.html) | [`agents/godot_voxel_renderer.md`](./agents/godot_voxel_renderer.md) | 전체 구조: 처리 순서, 단계별 4K·이동 중 측정값, 측정 방법, Godot 4.8에서 겪은 문제 (측정 막대 + 전체 명세서) |
-| 작은 복셀로 수백 m를 보여 주면서 메모리를 아낄 때 | [`voxel_lod_clipmap.html`](./voxel_lod_clipmap.html) | [`agents/voxel_lod_clipmap.md`](./agents/voxel_lod_clipmap.md) | 겹친 상자 LOD: 나머지 자리 저장, 바뀐 층만 채우기, 몰아서 옮기기, 경계 섞기 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| 복셀 데이터가 메모리를 너무 많이 쓰거나 레이가 느릴 때 | [`voxel_sparse_bricks.html`](./voxel_sparse_bricks.html) | [`agents/voxel_sparse_bricks.md`](./agents/voxel_sparse_bricks.md) | 표면 묶음 저장: 방향별 빈 거리, 자리 관리, 저장 방식별 메모리와 속도 비교 (2D 격자 시뮬레이터 + 3D GPU 구현 명세서) |
-| 해상도를 올리면 복셀 레이 비용이 너무 커질 때 | [`voxel_face_raster.html`](./voxel_face_raster.html) | [`agents/voxel_face_raster.md`](./agents/voxel_face_raster.md) | 보이는 면 그리기: 비트로 면 찾기, 두 번에 나눈 가려짐 검사, 복셀 번호 화면, 방식별 측정 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| 복셀 한 칸을 한 색으로 칠하면서 그림자와 간접광 비용을 줄일 때 | [`voxel_light_cache.html`](./voxel_light_cache.html) | [`agents/voxel_light_cache.md`](./agents/voxel_light_cache.md) | 복셀 빛 저장: 보이는 복셀만 넣는 해시 표, 캐시 줄에 맞춘 배치, 저장한 방향으로 GGX 번들거림 (2D 시뮬레이터 + 3D GPU 구현 명세서) |
-| DDGI를 넓은 야외 지형에 넣었더니 프로브가 너무 많을 때 | [`voxel_probe_clipmap.html`](./voxel_probe_clipmap.html) | [`agents/voxel_probe_clipmap.md`](./agents/voxel_probe_clipmap.md) | 넓은 지형의 DDGI: 프로브 켜기·옮기기, 새 칸만 찾기, 갱신 차례, 같은 방향 레이 묶기 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| 끝없는 지형을 저장하지 않고 만들거나 멀리서 지형이 깨질 때 | [`voxel_infinite_terrain.html`](./voxel_infinite_terrain.html) | [`agents/voxel_infinite_terrain.md`](./agents/voxel_infinite_terrain.md) | 끝없는 지형: 기후 섞기, 칸마다 나무 하나, 0.5mm 정수 좌표, GPU마다 같은 답, 원점 옮기기 (2D 단면 시뮬레이터 + 3D GPU 구현 명세서) |
-| 물리 엔진의 메시 없이 복셀 지형을 걷게 할 때 | [`voxel_character_collision.html`](./voxel_character_collision.html) | [`agents/voxel_character_collision.md`](./agents/voxel_character_collision.md) | 복셀 충돌: 축마다 이동, 올라서기와 비탈 제한, 눈 높이 보정, GPU에서 비동기로 받은 상자 (2D 단면 시뮬레이터 + 3D 구현 명세서) |
 
 ### 물
 
