@@ -61,6 +61,13 @@ details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; m
 summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
 .foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
 [hidden] { display: none !important; }
+@media (min-width: 980px) { main { grid-template-rows: auto 1fr; } main > aside { grid-column: 2; grid-row: 1 / span 2; } #term-panel { grid-column: 1; grid-row: 2; } }
+#terms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 10px; margin: 0; }
+.term { padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--t, var(--line-2)); border-radius: 7px; }
+.term.now { grid-column: 1 / -1; border-color: var(--t); }
+.term dt, .term dd { padding: 0; border: 0; text-align: left; font-size: .84rem; overflow-wrap: break-word; }
+.term dt { color: var(--text); font-weight: 600; font-size: .9rem; margin-bottom: 2px; } .term dt small { margin-left: 8px; color: var(--muted); font-weight: 400; }
+.term dd.why { margin-top: 5px; color: #cbd5e1; } .term dd.why b { margin-right: 6px; color: var(--accent); font-weight: 600; }
 #desc b.k { color: #60a5fa; }
 #read { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
 dd { overflow-wrap: anywhere; }
@@ -96,6 +103,7 @@ dd { overflow-wrap: anywhere; }
         </div></section>
         <section class="panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
     </aside>
+    <section class="panel" id="term-panel"><h3>이 단계의 용어</h3><dl id="terms"></dl></section>
 </main>
 <div class="foot">
     <details class="panel">
@@ -190,6 +198,54 @@ const INFO = {
 7: { tab: '7. 확률로 읽기', main: '같은 출력, 세 가지 읽기', hint: '숫자를 다시 그려 막대를 비교하세요', title: '소프트맥스는 어디에 걸어야 하나', desc: '<p>세 그래프는 같은 그림에 대한 답입니다. 첫째는 시그모이드 출력 그대로입니다.</p><p>둘째는 원본처럼 <b>그 출력에</b> 소프트맥스를 건 것입니다. 입력이 0~1로 눌려 있어 가장 큰 막대도 <b class="r">약 0.23을 넘지 못합니다</b>.</p><p>셋째는 시그모이드를 거치기 전 <b>a에</b> 건 것입니다. 확실한 답이 크게 드러납니다. 세 그래프 모두 가장 높은 숫자는 같습니다.</p>', f: 'softmax(v) = e^v / Σ e^v\n둘째 막대의 최댓값 = e / (e + 9) ≈ 0.23', leg: [['ray', '가장 큰 값'], ['a', '나머지']] }
 };
 
+// ---- 용어: [이름, 색, 무엇인지, 왜 쓰는지, 이유 앞에 붙일 말(생략하면 '왜 쓰나')]
+const TERMS = {
+    1: [
+        ['뉴런', null, '숫자 여러 개를 받아 숫자 하나를 내보내는 작은 계산입니다.', '하나로는 직선밖에 못 긋지만, 같은 계산을 많이 이으면 복잡한 모양도 나눌 수 있습니다.'],
+        ['가중치 w', null, '입력마다 곱하는 수입니다. 클수록 그 입력을 중요하게 봅니다.', '입력마다 중요한 정도가 다릅니다. 신경망이 배운다는 것은 이 수를 고치는 일입니다.'],
+        ['편향 b', null, '입력과 상관없이 마지막에 더하는 수입니다.', '없으면 경계가 늘 입력이 모두 0인 점을 지나야 해서, 옆으로 옮길 수 없습니다.'],
+        ['가중합 a', 'ray', '입력에 가중치를 곱해 모두 더하고 편향까지 더한 값입니다.', '여러 입력의 의견을 숫자 하나로 모아야 한쪽으로 결정할 수 있습니다.'],
+        ['시그모이드', 'pos', '어떤 수든 0과 1 사이로 눌러 주는 S자 모양의 함수입니다. 식의 e는 약 2.718인 상수입니다.', '곱하고 더하기만 하면 층을 아무리 쌓아도 직선 하나와 같습니다. 휘어진 함수를 끼워야 층을 쌓는 의미가 있습니다.']
+    ],
+    2: [
+        ['층', null, '같은 입력을 받는 뉴런들의 묶음입니다.', '앞 층이 찾은 단순한 특징을 다음 층이 조합합니다. 한 층으로는 직선으로 나뉘는 문제만 풀 수 있습니다.'],
+        ['은닉층', 'ray', '입력과 출력 사이에 있는 층입니다.', '정답에는 출력값만 있고 이 층의 값은 정해 주지 않습니다. 그래서 필요한 특징을 신경망이 스스로 찾게 됩니다.'],
+        ['순전파', 'pos', '입력에서 출력까지 차례로 계산하는 일입니다.', '신경망의 답을 얻는 방법입니다. 학습할 때도 먼저 답을 내야 얼마나 틀렸는지 알 수 있습니다.'],
+        ['np.dot', null, '가중치 표와 입력을 한꺼번에 곱하고 더하는 NumPy 함수입니다.', '뉴런마다 반복문을 돌리는 것보다 코드가 짧고 훨씬 빠릅니다.']
+    ],
+    3: [
+        ['정답 t와 출력 y', 'ok', 't는 나와야 하는 값, y는 신경망이 낸 값입니다. 정답 칸만 1이고 나머지는 0입니다.', '번호 하나(예: 3)로 적으면 2와 4가 더 가까운 답처럼 계산됩니다. 칸을 나누면 모든 오답을 똑같이 다룹니다.'],
+        ['오차', 'bad', '신경망의 답이 정답에서 얼마나 먼지 나타낸 숫자 하나입니다.', '숫자가 하나여야 고친 뒤에 나아졌는지 나빠졌는지 비교할 수 있습니다.'],
+        ['평균 제곱 오차', null, '칸마다 차이를 제곱한 뒤 평균 낸 오차입니다. Σ는 모두 더하라는 기호이고, n은 칸의 수입니다.', '제곱하면 부호가 사라져 모자란 것과 넘친 것이 상쇄되지 않습니다. 크게 틀린 칸일수록 더 크게 반영됩니다.']
+    ],
+    4: [
+        ['역전파', 'g', '출력의 오차를 뒤에서 앞으로 나눠 보내는 계산입니다.', '가중치를 하나씩 바꿔 보면 가중치 수만큼 다시 계산해야 합니다. 역전파는 한 번 되돌아가며 모든 가중치의 기울기를 구합니다.'],
+        ['책임 δ(델타)', 'g', '뉴런의 가중합 a가 오차를 얼마나 바꾸는지 나타낸 값입니다. y(1 − y)는 그 자리에서 시그모이드가 가파른 정도입니다.', '한 번 구해 두면 그 뉴런에 들어오는 모든 가중치와 앞 층 계산에 다시 쓸 수 있습니다.'],
+        ['기울기', null, '가중치를 조금 늘릴 때 오차가 얼마나 늘어나는지 나타낸 값입니다.', '부호는 고칠 방향을, 크기는 얼마나 민감한지를 알려 줍니다. 없으면 어느 쪽으로 바꿔야 할지 모릅니다.'],
+        ['실제 기울기', 'ok', '가중치를 아주 조금 늘리고 줄여 오차의 변화를 직접 잰 값입니다.', '역전파 코드는 틀려도 오류 없이 돌아갑니다. 느리지만 믿을 수 있는 값과 비교해야 실수를 찾습니다.'],
+        ['w.T', null, '가중치 표의 행과 열을 바꾼 것(전치)입니다.', '앞으로 갈 때와 같은 선을 거꾸로 지나가야 해서, 보내는 쪽과 받는 쪽을 바꿉니다.']
+    ],
+    5: [
+        ['학습', null, '예측하고, 틀린 만큼 가중치를 조금 고치는 일을 반복하는 것입니다.', '알맞은 가중치를 한 번에 구하는 공식이 없어서, 오차가 줄어드는 쪽으로 조금씩 옮겨 갑니다.'],
+        ['학습률', null, '기울기를 따라 한 번에 얼마나 고칠지 정하는 수입니다.', '너무 작으면 배우는 데 오래 걸리고, 너무 크면 알맞은 값을 지나쳐 오차가 출렁입니다.'],
+        ['은닉 뉴런 수', null, '가운데 층에 둔 뉴런의 개수입니다.', '뉴런 하나가 직선 하나를 맡습니다. 모자라면 모양을 나누지 못하고, 많으면 계산이 늘고 데이터를 외우기 쉽습니다.'],
+        ['난수로 시작하기', null, '처음 가중치를 무작위로 정하는 일입니다. 가중치 새로 버튼이 하는 일입니다.', '모두 같은 값이면 은닉 뉴런이 똑같이 바뀌어 하나처럼 움직입니다. 시작값에 따라 잘 배우지 못할 때도 있어 다시 뽑아 봅니다.'],
+        ['오차 곡선', 'ray', '학습하는 동안 오차가 변한 모습을 그린 선입니다.', '내려가면 배우는 중, 평평하면 멈춘 것, 출렁이면 학습률이 큰 것입니다. 숫자 하나만 보면 구분하기 어렵습니다.']
+    ],
+    6: [
+        ['묶음(배치)', null, '가중치를 한 번 고치기 전에 함께 보는 그림들입니다. 여기서는 50장입니다.', '한 장씩 고치면 그림마다 방향이 흔들리고, 전부 보고 고치면 한 걸음이 너무 느립니다. 그 중간을 씁니다.'],
+        ['정확도', 'ok', '학습에 쓰지 않은 그림을 맞힌 비율입니다.', '배운 그림으로 재면 외우기만 해도 점수가 높습니다. 처음 보는 그림으로 재야 정말 배웠는지 알 수 있습니다.'],
+        ['입력 맞추기', null, '밝기 0~1에 0.99를 곱하고 0.01을 더해 0.01~1로 만드는 일입니다.', '기울기에는 입력이 곱해집니다. 입력이 0이면 그 칸의 가중치는 전혀 배우지 못하므로 아주 작은 값을 남깁니다.'],
+        ['argmax', null, '가장 큰 값이 몇 번째 칸인지 알려 주는 함수입니다.', '출력은 숫자 열 개입니다. 사람이 원하는 답은 "3"처럼 하나이므로 가장 큰 칸을 고릅니다.'],
+        ['NeuralNet([196, 32, 10])', null, '입력 196칸, 은닉 뉴런 32개, 출력 10개인 신경망을 만드는 코드입니다.', '입력은 14×14칸, 출력은 숫자 0~9에 맞춰 정해집니다. 가운데 32만 자유롭게 바꿀 수 있습니다.', '왜 이 수인가']
+    ],
+    7: [
+        ['소프트맥스', 'ray', '숫자 여러 개를 모두 0보다 크고 합이 1인 값으로 바꾸는 함수입니다.', '시그모이드 출력은 칸마다 따로 계산해 합이 1이 아닙니다. 합을 1로 맞추면 답끼리 비율로 비교할 수 있습니다.'],
+        ['시그모이드 전의 값 a', null, '마지막 층의 가중합입니다. 로짓이라고도 부릅니다.', '시그모이드를 거치면 차이가 0과 1 사이로 눌립니다. 누르기 전의 값을 써야 소프트맥스가 확실한 답과 애매한 답을 구분합니다.'],
+        ['확률처럼 읽기', null, '0.9를 "90% 확신"처럼 보는 것입니다.', '답이 애매할 때 사람에게 넘기는 식으로 쓸 수 있습니다. 다만 실제로 맞을 확률과 같다는 보장은 없고, 처음 보는 종류의 그림에도 높은 값을 낼 수 있습니다.']
+    ]
+};
+
 function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
 function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || '#e2e8f0'; g.fillText(s, x, y); }
 const line = (g, x0, y0, x1, y1, c, w, d) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.strokeStyle = c; g.lineWidth = w || 1; g.setLineDash(d || []); g.stroke(); g.setLineDash([]); }, dot = (g, x, y, r, c, s) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); if (s) { g.strokeStyle = s; g.lineWidth = 2; g.stroke(); } };
@@ -242,7 +298,7 @@ function loop() { if (!S.play) return; if (S.stage === 5) trainToy(40); else if 
 let warm = false; function warmup() { if (S.stage !== 7 || digit.n >= 600) { warm = false; return; } warm = true; trainDigit(15, true); render(); setTimeout(warmup, 0); }
 function stage(n) {
     S.stage = n; S.play = false; const I = INFO[n]; if (n === 2) S.k = 4; if (n === 4) S.bk = 5; if (n === 5) resetToy(); if (n >= 6) { if (!digit) resetDigit(); if (!S.strokes.length) demo(3); } if (n === 7 && !warm) warmup();
-    $('main-title').textContent = I.main; $('hint').textContent = I.hint; $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f; $('legend').innerHTML = I.leg.map(l => `<span><i style="border-color:${C[l[0]]}"></i>${l[1]}</span>`).join('');
+    $('main-title').textContent = I.main; $('hint').textContent = I.hint; $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f; $('terms').innerHTML = TERMS[n].map(t => `<div class="term"${t[1] ? ` style="--t:${C[t[1]]}"` : ''}><dt>${t[0]}</dt><dd>${t[2]}</dd><dd class="why"><b>${t[4] || '왜 쓰나'}</b>${t[3]}</dd></div>`).join(''); $('legend').innerHTML = I.leg.map(l => `<span><i style="border-color:${C[l[0]]}"></i>${l[1]}</span>`).join('');
     document.querySelectorAll('[data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(n)); }); [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === n); b.tabIndex = i + 1 === n ? 0 : -1; }); render();
 }
 Object.keys(INFO).forEach(n => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = INFO[n].tab; b.onclick = () => stage(+n); $('tabs').append(b); });
