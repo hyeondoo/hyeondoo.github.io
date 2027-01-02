@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>겹친 상자 LOD: 복셀 지형을 멀리까지 보기</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#wrap-main { padding-bottom: 54%; }
+.shot { margin: 10px 0 0; } .shot img { display: block; width: 100%; border-radius: 6px; } .shot figcaption { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 96%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>겹친 상자 LOD: 작은 복셀로 200m까지 보기</h1>
+        <p>언덕을 옆에서 자른 단면입니다. 노란 점은 카메라이고, 색칠된 칸은 메모리에 있는 복셀입니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="카메라를 둘러싼 복셀 상자의 단면"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel" id="ctl-panel"><h3>조작</h3><div class="ctl" id="ctl"></div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <p class="src"><a href="./agents/voxel_lod_clipmap.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const C = { a: '#22d3ee', b: '#fb923c', c: '#a78bfa', good: '#4ade80', bad: '#f87171', ray: '#facc15', pink: '#f472b6', sky: '#60a5fa', gray: '#64748b', soft: '#94a3b8', text: '#e2e8f0', soil: '#3f4a5f', dark: '#05080f' };
+const LV = ['#22d3ee', '#4ade80', '#facc15', '#fb923c', '#f472b6'];
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mod = (a, n) => ((a % n) + n) % n;
+function hash(x, y, s) { let h = Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841) ^ Math.imul(s | 0, 0xcb1ab31f); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return (h >>> 8) / 16777216; }
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || C.text; g.fillText(s, x, y); }
+function line(g, x0, y0, x1, y1, col, lw, dash) { g.strokeStyle = col; g.lineWidth = lw || 1.5; g.setLineDash(dash || []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]); }
+function dot(g, x, y, r, col, ring) { g.beginPath(); g.arc(x, y, r, 0, 7); if (col) { g.fillStyle = col; g.fill(); } if (ring) { g.strokeStyle = ring; g.lineWidth = 2; g.stroke(); } }
+function box(g, x, y, w, h, fill, stroke, lw) { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1.5; g.strokeRect(x, y, w, h); } }
+// 가로 막대 여러 줄. rows: [이름, [[값, 색], ...], 뒤에 쓸 글]
+function bars(g, x, y, w, rows, max, rh) {
+    g.font = `600 12px ${FONT}`; const nw = Math.min(w * (w < 420 ? .5 : .36), Math.max(...rows.map(r => g.measureText(r[0]).width)) + 12), bw = w - nw - 66;
+    rows.forEach((r, i) => { const Y = y + i * rh; label(g, r[0], x, Y + rh / 2, r[3] || C.text); let X = x + nw; for (const [v, col] of r[1]) { const k = v / max * bw; box(g, X, Y + rh * .2, Math.max(0, k - 1), rh * .6, col); X += k; } label(g, r[2], X + 6, Y + rh / 2, r[3] || C.text); });
+}
+const S = {}; let need = true;
+function boot(cfg) { // cfg: stages, ctl, state, draw(g, w, h, 단계), read(단계), tick(ms, 단계), down/move/up(x, y), enter(단계)
+    Object.assign(S, cfg.state, { stage: 1 }); const cv = $('cv'), sync = [];
+    for (const c of cfg.ctl) {
+        let e;
+        if (c.t === 'range') { e = document.createElement('label'); e.className = 'sl'; e.innerHTML = `<span><span>${c.label}</span><b class="num"></b></span><input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}">`; const i = e.querySelector('input'), b = e.querySelector('b'); i.oninput = () => { S[c.k] = +i.value; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.value = S[c.k]; b.textContent = c.fmt ? c.fmt(S[c.k]) : S[c.k]; }); }
+        else if (c.t === 'toggle') { e = document.createElement('label'); e.className = 'tg'; e.innerHTML = `<span>${c.label}</span><input type="checkbox">`; const i = e.querySelector('input'); i.onchange = () => { S[c.k] = i.checked; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.checked = S[c.k]; }); }
+        else { e = document.createElement('div'); e.className = 'btns'; for (const o of c.opts) { const b = document.createElement('button'); b.textContent = o[1]; e.append(b); if (c.k) { b.onclick = () => { S[c.k] = o[0]; if (c.fn) c.fn(); refresh(); }; sync.push(() => b.setAttribute('aria-pressed', S[c.k] === o[0])); } else b.onclick = () => { o[0](); refresh(); }; } }
+        e.dataset.in = c.in; $('ctl').append(e);
+    }
+    function refresh() { need = true; sync.forEach(f => f()); }
+    const n = cfg.stages.length;
+    function stage(k) {
+        S.stage = k; const I = cfg.stages[k - 1];
+        $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f || ''; $('formula').hidden = !I.f; $('hint').textContent = I.hint; $('main-title').textContent = I.main;
+        $('legend').innerHTML = (I.leg || []).map(l => `<span><i style="border-color:${C[l[0]] || l[0]}"></i>${l[1]}</span>`).join('');
+        document.querySelectorAll('#ctl > [data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(k)); }); $('ctl-panel').hidden = ![...$('ctl').children].some(e => !e.hidden);
+        [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === k); b.tabIndex = i + 1 === k ? 0 : -1; }); if (cfg.enter) cfg.enter(k); refresh();
+    }
+    cfg.stages.forEach((I, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = `${i + 1}. ${I.tab}`; b.onclick = () => stage(i + 1); $('tabs').append(b); });
+    $('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const k = clamp(S.stage + d, 1, n); stage(k); $('tabs').children[k - 1].focus(); } });
+    const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let down = false;
+    cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); if (cfg.down) cfg.down(...at(e)); refresh(); });
+    cv.addEventListener('pointermove', e => { if (down && cfg.move) { cfg.move(...at(e)); refresh(); } });
+    for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { down = false; if (cfg.up) cfg.up(); need = true; });
+    window.addEventListener('resize', () => { need = true; });
+    window.__stage = stage; let last = performance.now();
+    function loop(now) { const dt = Math.min(60, now - last); last = now; if (cfg.tick) cfg.tick(dt, S.stage);
+        if (need) { need = false; const { g, w, h } = setup(cv); if (w > 0) { cfg.draw(g, w, h, S.stage); const r = cfg.read ? cfg.read(S.stage) : null; $('read-panel').hidden = !r; if (r) { $('read-title').textContent = r[0]; $('read').innerHTML = r[1].map(q => `<dt>${q[0]}</dt><dd class="num">${q[1]}</dd>`).join(''); } } }
+        requestAnimationFrame(loop); }
+    stage(1); requestAnimationFrame(loop);
+}
+const H = x => 4 * Math.sin(x * .071) + 2.2 * Math.sin(x * .19 + 1) + .9 * Math.sin(x * .47 + 2) + 9 * Math.sin(x * .013 + .6) - 5.1;
+const N = 32, NY = 16, SNAP = 4, REACH = 14; // 그림에서 겹 하나의 상자: 32 x 16칸
+const top = (i, s) => Math.ceil(H((i + .5) * s) / s - .5) * s;
+function columns(g, X, Y, x0, x1, y0, y1, s, col, grid) {
+    g.fillStyle = col; const k = X(s) - X(0);
+    for (let i = Math.floor(x0 / s); i * s < x1; i++) { const a = Math.max(x0, i * s), b = Math.min(x1, (i + 1) * s), t = Math.min(y1, top(i, s)); if (t <= y0) continue; g.fillRect(X(a), Y(t), X(b) - X(a) + .4, Y(y0) - Y(t)); }
+    if (!grid || k < 5) return; g.strokeStyle = 'rgba(2,6,23,.55)'; g.lineWidth = 1; g.beginPath();
+    for (let i = Math.floor(x0 / s); i * s < x1; i++) { const t = Math.min(y1, top(i, s)); for (let y = Math.ceil(y0 / s) * s; y < t + 1e-6; y += s) { g.moveTo(X(i * s), Y(y)); g.lineTo(X((i + 1) * s), Y(y)); } g.moveTo(X(i * s), Y(t)); g.lineTo(X(i * s), Y(y0)); }
+    g.stroke();
+}
+function ground(g, w, X, Y, x0, x1) { g.strokeStyle = '#475569'; g.lineWidth = 1.2; g.setLineDash([3, 4]); g.beginPath(); for (let p = 0; p <= w; p += 3) { const x = x0 + (x1 - x0) * p / w; p ? g.lineTo(p, Y(H(x))) : g.moveTo(p, Y(H(x))); } g.stroke(); g.setLineDash([]); }
+let org = null, prev = 0, writes = 0, lastWrites = 0;
+function follow() { const want = Math.round(S.cam / SNAP) * SNAP - N / 2; if (org === null) { org = prev = want; lastWrites = N * NY; return; } if (want === org) return; prev = org; org = want; const d = Math.min(N, Math.abs(org - prev)); lastWrites = (S.wrap ? d : N) * NY; writes += lastWrites; }
+const colHue = x => `hsl(${mod(x, N) * 360 / N} 55% ${x & 1 ? 58 : 50}%)`;
+function schedule() { // 초속 v 로 2초: 프레임마다 어느 겹을 옮기는가
+    const out = [], at = [0, 0, 0, 0, 0], sizes = at.map((_, i) => .05 * 2 ** i * 8);
+    for (let f = 0; f < 120; f++) { const x = (f + 1) * S.speed / 60, row = []; let best = -1, most = 0;
+        sizes.forEach((s, i) => { const want = Math.round(x / s), late = want - at[i]; if (!late) return; if (!S.batch) { at[i] = want; row.push(i); } else if (late >= 4 && late / 4 > most) { most = late / 4; best = i; } });
+        if (best >= 0) { at[best] = Math.round(x / sizes[best]); row.push(best); } out.push(row); }
+    return out;
+}
+let sched = [], ratio = 0;
+const h2 = (x, z) => .5 + .22 * Math.sin(x * .11 + z * .05) + .16 * Math.sin(z * .17 - x * .06 + 1) + .1 * Math.sin(x * .31 + 2) * Math.sin(z * .27);
+boot({
+    state: { dist: 16, cam: 0, lv: 5, tint: true, wrap: true, auto: false, speed: 24, batch: false, blend: .2, tint2: true, walk: 0, go: false },
+    ctl: [
+        { k: 'dist', t: 'range', label: '보이는 거리', in: '1', min: 8, max: 64, step: 4, fmt: v => v + 'm' },
+        { k: 'lv', t: 'range', label: '겹의 수', in: '2', min: 1, max: 5 },
+        { k: 'cam', t: 'range', label: '카메라 위치', in: '1 2 3', min: -60, max: 60, step: .5, fmt: v => v.toFixed(1) + 'm' },
+        { k: 'auto', t: 'toggle', label: '카메라 계속 움직이기', in: '3' },
+        { k: 'tint', t: 'toggle', label: '겹마다 다른 색', in: '2' },
+        { k: 'wrap', t: 'toggle', label: '나머지 자리에 저장', in: '3', fn: () => { writes = 0; } },
+        { k: 'speed', t: 'range', label: '이동 속도', in: '4', min: 4, max: 48, step: 4, fmt: v => '초속 ' + v + 'm' },
+        { k: 'batch', t: 'toggle', label: '몰아서, 한 프레임에 한 겹만', in: '4' },
+        { k: 'blend', t: 'range', label: '섞는 띠의 너비 (Lod Blend)', in: '5', min: 0, max: .6, step: .05, fmt: v => v.toFixed(2) },
+        { k: 'walk', t: 'range', label: '카메라 위치', in: '5', min: 0, max: 24, step: .25, fmt: v => v.toFixed(2) + '칸' },
+        { k: 'go', t: 'toggle', label: '계속 걷기', in: '5' },
+        { k: 'tint2', t: 'toggle', label: '겹 색으로 보기', in: '5' }
+    ],
+    stages: [
+        { tab: '상자 하나', title: '같은 크기의 복셀로만 채운 상자', main: '복셀 0.5m, 상자 하나', hint: '보이는 거리를 늘려 보세요',
+            desc: '<p><b class="n">하늘색 칸</b>은 저장한 복셀이고, <b class="o">회색 점선</b>은 아직 저장하지 않은 땅입니다.</p><p>거리를 2배로 늘리면 이 단면의 칸은 <b>4배</b>, 실제 3D에서는 <b>8배</b>가 됩니다.</p><p>0.05m 복셀로 사방 200m, 위아래 100m를 채우면 칸마다 1비트만 써도 약 <b class="r">30GB</b>입니다.</p>',
+            f: '3D 칸 수 = (2 × 거리 / 복셀)² × (거리 / 복셀)', leg: [['a', '저장한 복셀'], ['soft', '저장하지 않은 땅'], ['ray', '카메라']] },
+        { tab: '겹친 상자', title: '바깥 상자일수록 큰 복셀', main: '칸 수가 같은 상자를 여러 겹', hint: '겹의 수를 1부터 늘려 보세요',
+            desc: '<p><b>색이 다른 테두리</b>마다 상자가 하나입니다. 모든 상자의 칸 수는 32×16으로 같고, 바깥으로 갈수록 복셀 한 변이 2배입니다.</p><p>안쪽 상자가 맡은 자리는 바깥 상자가 그리지 않습니다.</p><p>겹을 하나 더하면 거리는 <b>2배</b>가 되지만 칸은 <b>상자 하나만큼만</b> 늘어납니다. 실제 설정은 512×256×512칸 5겹이고, 1비트 배열로 40MB입니다.</p>',
+            f: '겹 i의 복셀 = 기본 × 2^i\n겹 i의 거리 = (상자 절반 - 여유) × 복셀', leg: [[LV[0], '0.5m'], [LV[1], '1m'], [LV[2], '2m'], [LV[3], '4m'], [LV[4], '8m']] },
+        { tab: '따라 움직이기', title: '새로 들어온 줄만 다시 쓰기', main: '위: 월드와 상자, 아래: 메모리의 배열', hint: '카메라를 조금씩 옮겨 보세요',
+            desc: '<p>위의 <b>테두리</b>는 카메라를 따라 4칸씩 움직이는 상자이고, 아래는 그 상자를 담은 배열입니다. <b>같은 색 기둥</b>은 같은 월드 기둥입니다.</p><p>스위치를 <b>켜면</b> 월드 좌표를 32로 나눈 <b>나머지 자리</b>에 넣습니다. 남은 기둥은 제자리에 있고, 나간 기둥의 자리에 들어온 기둥을 씁니다. <b class="l">주황 테두리</b>가 이번에 쓴 자리입니다.</p><p><b>끄면</b> 상자 왼쪽 끝부터 차례로 넣으므로 모든 기둥을 다시 써야 합니다.</p>',
+            f: '자리 = 월드 좌표 & (상자 크기 - 1)   // 2의 거듭제곱', leg: [['ray', '카메라'], ['b', '이번에 쓴 자리']] },
+        { tab: '몰아서 옮기기', title: '여러 겹이 한 프레임에 겹치지 않게', main: '120프레임 동안 옮긴 겹', hint: '스위치를 켜고 막대의 높이를 비교하세요',
+            desc: '<p>가로는 프레임, <b>막대 한 칸</b>은 그 프레임에 옮긴 겹 하나입니다. 하늘색이 가장 안쪽 겹입니다.</p><p><b>끄면</b> 겹마다 8칸을 지날 때마다 바로 옮깁니다. 작은 겹과 큰 겹의 차례가 겹친 프레임에서 막대가 높게 솟고, 이것이 <b class="r">끊김</b>으로 보입니다.</p><p><b>켜면</b> 32칸이 밀릴 때까지 기다렸다가 가장 급한 겹 하나만 옮깁니다. 상자가 그리는 거리보다 넉넉할 때만 쓸 수 있습니다.</p>',
+            f: '끔: 밀린 칸 ≥ 8 인 겹을 모두 옮김\n켬: 밀린 칸 ≥ 32 인 겹 중 가장 급한 하나', leg: [[LV[0], '0.05m'], [LV[1], '0.1m'], [LV[2], '0.2m'], [LV[3], '0.4m'], [LV[4], '0.8m']] },
+        { tab: '경계 섞기', title: '복셀 크기를 한 줄에서 바꾸지 않기', main: '위에서 내려다본 겹의 경계', hint: '너비를 0으로 낮춘 뒤 계속 걷기를 켜 보세요',
+            desc: '<p><b class="n">하늘색</b>은 작은 복셀, <b class="t">초록색</b>은 2배 큰 복셀로 그린 곳입니다. 왼쪽 끝이 카메라 쪽입니다.</p><p>너비가 <b>0</b>이면 모든 칸이 한 줄에서 바뀝니다. 걸으면 그 <b class="r">직선</b>이 따라와 눈에 띕니다.</p><p>너비를 주면 <b class="y">노란 점선</b> 사이에서 칸마다 정해진 문턱값에 따라 하나씩 바뀝니다. 오른쪽 점선에서는 모두 큰 복셀이라 다음 겹과 틈 없이 이어집니다.</p><p>PC에서 켜고 끄며 재면 평균 프레임은 5.65ms와 5.86ms로, <b>느려지지 않았습니다</b>.</p>',
+            f: 't = (거리 - 띠 시작) / 띠 너비\n큰 복셀로 그림 = t > 문턱값[월드 칸]', leg: [['a', '작은 복셀'], ['good', '큰 복셀'], ['ray', '띠의 시작과 끝']] }
+    ],
+    enter(k) { if (k === 3) { org = null; writes = 0; } },
+    tick(dt, k) { if (k === 3 && S.auto) { S.cam += dt * .006; if (S.cam > 60) { S.cam = -60; org = null; } need = true; } if (k === 5 && S.go) { S.walk = (S.walk + dt * .003) % 24; need = true; } },
+    draw(g, w, h, k) {
+        if (k <= 2) {
+            const R = k === 1 ? 64 : REACH * .5 * 2 ** (S.lv - 1) * 1.1, sc = w / 2 / R, cy = H(S.cam) + 2, X = x => w / 2 + (x - S.cam) * sc, Y = y => h * .5 - (y - cy) * sc; ground(g, w, X, Y, S.cam - R, S.cam + R);
+            const ring = (s, r, inner, col) => { g.save(); g.beginPath(); g.rect(X(S.cam - r), Y(cy + r / 2), 2 * r * sc, r * sc); if (inner) g.rect(X(S.cam - inner), Y(cy + inner / 2), 2 * inner * sc, inner * sc); g.clip('evenodd'); columns(g, X, Y, S.cam - r, S.cam + r, cy - r / 2, cy + r / 2, s, col, true); g.restore(); box(g, X(S.cam - r), Y(cy + r / 2), 2 * r * sc, r * sc, null, col, 1.5); };
+            if (k === 1) ring(.5, S.dist, 0, C.a); else for (let i = 0; i < S.lv; i++) ring(.5 * 2 ** i, REACH * .5 * 2 ** i, i ? REACH * .25 * 2 ** i : 0, S.tint ? LV[i] : C.a);
+            dot(g, w / 2, h / 2, 5, C.ray, '#020617');
+        }
+        if (k === 3) {
+            follow(); const c = Math.min((w - 20) / 52, (h - 70) / 35), ox = w / 2 - S.cam * c, by = 24 + c * 15; const X = x => ox + x * c, y0 = H(S.cam);
+            g.save(); g.beginPath(); g.rect(0, 0, w, by + 2); g.clip(); ground(g, w, X, y => by - c * 7 - (y - y0) * c, -ox / c, (w - ox) / c); g.restore();
+            const cells = (i, px, py) => { const t = clamp(Math.ceil(H(i + .5) - y0 + 7.5), 0, NY - 1); for (let j = 0; j < t; j++) box(g, px, py - (j + 1) * c, c - 1, c - 1, colHue(i)); };
+            for (let x = org; x < org + N; x++) cells(x, X(x), by); box(g, X(org), by - (NY - 1) * c, N * c, (NY - 1) * c, null, C.text, 1.5); dot(g, X(S.cam), by - 8.4 * c, 5, C.ray, '#020617');
+            label(g, '월드', 8, 12, C.soft); const ay = h - 10, ax = (w - N * c) / 2; label(g, '배열 (0 ~ 31번 자리)', ax, ay - NY * c - 10, C.soft);
+            for (let x = org; x < org + N; x++) { const at = S.wrap ? mod(x, N) : x - org; cells(x, ax + at * c, ay); if (!S.wrap || x < prev || x >= prev + N) box(g, ax + at * c, ay - (NY - 1) * c, c - 1, (NY - 1) * c, null, C.b, 2); } box(g, ax, ay - (NY - 1) * c, N * c, (NY - 1) * c, null, C.gray, 1);
+        }
+        if (k === 4) {
+            sched = schedule(); const bw = (w - 50) / 120, u = (h - 60) / 5.4, b = h - 30; for (let i = 0; i <= 5; i++) { line(g, 36, b - i * u, w - 10, b - i * u, '#1e293b', 1); label(g, i + '겹', 28, b - i * u, C.soft, 'right', 11); }
+            sched.forEach((r, f) => r.forEach((lv, j) => box(g, 38 + f * bw, b - (j + 1) * u + 1, Math.max(1, bw - 1), u - 2, LV[lv]))); label(g, '프레임 0', 38, h - 14, C.soft, 'left', 11); label(g, '120 (2초)', w - 12, h - 14, C.soft, 'right', 11);
+        }
+        if (k === 5) {
+            const c = w / 56, rows = Math.ceil(h / c), R = 40, st = R * (1 - S.blend), cam = S.walk; let m = 0, n = 0;
+            const col = (v, big) => S.tint2 ? (big ? `hsl(142 45% ${26 + v * 34}%)` : `hsl(189 60% ${22 + v * 34}%)`) : `hsl(95 38% ${16 + v * 38}%)`;
+            for (let i = Math.floor(cam); i < cam + 57; i++) for (let j = 0; j < rows; j++) { const d = i + .5 - cam, t = S.blend ? (d - st) / (R - st) : (d > R ? 2 : -1), big = t > (Math.floor(hash(i, j, 7) * 255) * 2 + 1) / 512; if (t > 0 && t < 1) { n++; if (big) m++; }
+                const x = (i - cam) * c; if (big) { g.fillStyle = col(Math.round(h2(i + .5, j + .5) * 7) / 7, true); g.fillRect(x, j * c, c - .8, c - .8); } else for (let q = 0; q < 4; q++) { g.fillStyle = col(Math.round(h2(i + .25 + (q & 1) * .5, j + .25 + (q >> 1) * .5) * 14) / 14, false); g.fillRect(x + (q & 1) * c / 2, (j + (q >> 1) * .5) * c, c / 2 - .6, c / 2 - .6); } }
+            ratio = n ? m / n : 0; if (S.blend) line(g, st * c, 0, st * c, h, C.ray, 1.6, [5, 5]); line(g, R * c, 0, R * c, h, C.ray, 1.6, [5, 5]);
+        }
+    },
+    read(k) {
+        const f = n => n.toLocaleString('ko-KR');
+        if (k === 1) return ['저장한 칸', [['이 단면', f(4 * S.dist * 2 * S.dist / 2 * 1)], ['3D로 만들면', f((4 * S.dist) ** 2 * 2 * S.dist)]]];
+        if (k === 2) { const R = REACH * .5 * 2 ** (S.lv - 1); return ['저장한 칸', [['보이는 거리', R + 'm'], [`${S.lv}겹 (32×16 × ${S.lv})`, f(512 * S.lv)], ['0.5m 상자 하나로 만들면', f(4 * R * 2 * R)]]]; }
+        if (k === 3) return ['배열에 쓴 칸', [['상자 전체', N * NY], ['마지막으로 옮길 때', lastWrites], ['지금까지', f(writes)]]];
+        if (k === 4) { const m = Math.max(...sched.map(r => r.length)), t = sched.reduce((s, r) => s + r.length, 0); return ['120프레임의 작업', [['한 프레임 최대', m + '겹'], ['모두 합하면', t + '번']]]; }
+        return ['띠 안의 칸', [['큰 복셀로 바뀐 비율', S.blend ? Math.round(ratio * 100) + '%' : '띠 없음']]];
+    }
+});
+})();
+</script>
+</body>
+</html>

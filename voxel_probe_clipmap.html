@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>넓은 지형의 간접광 프로브 줄이기</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#wrap-main { padding-bottom: 54%; }
+.shot { margin: 10px 0 0; } .shot img { display: block; width: 100%; border-radius: 6px; } .shot figcaption { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 96%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>지형 DDGI: 필요한 프로브만 갱신하기</h1>
+        <p>언덕과 나무를 옆에서 자른 단면입니다. 점은 프로브, 즉 그 자리로 들어오는 빛을 재서 저장하는 곳입니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="지형 단면과 프로브 격자"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel" id="ctl-panel"><h3>조작</h3><div class="ctl" id="ctl"></div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <p class="src"><a href="./agents/voxel_probe_clipmap.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const C = { a: '#22d3ee', b: '#fb923c', c: '#a78bfa', good: '#4ade80', bad: '#f87171', ray: '#facc15', pink: '#f472b6', sky: '#60a5fa', gray: '#64748b', soft: '#94a3b8', text: '#e2e8f0', soil: '#3f4a5f', dark: '#05080f' };
+const LV = ['#22d3ee', '#4ade80', '#facc15', '#fb923c', '#f472b6'];
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mod = (a, n) => ((a % n) + n) % n;
+function hash(x, y, s) { let h = Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841) ^ Math.imul(s | 0, 0xcb1ab31f); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return (h >>> 8) / 16777216; }
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || C.text; g.fillText(s, x, y); }
+function line(g, x0, y0, x1, y1, col, lw, dash) { g.strokeStyle = col; g.lineWidth = lw || 1.5; g.setLineDash(dash || []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]); }
+function dot(g, x, y, r, col, ring) { g.beginPath(); g.arc(x, y, r, 0, 7); if (col) { g.fillStyle = col; g.fill(); } if (ring) { g.strokeStyle = ring; g.lineWidth = 2; g.stroke(); } }
+function box(g, x, y, w, h, fill, stroke, lw) { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1.5; g.strokeRect(x, y, w, h); } }
+// 가로 막대 여러 줄. rows: [이름, [[값, 색], ...], 뒤에 쓸 글]
+function bars(g, x, y, w, rows, max, rh) {
+    g.font = `600 12px ${FONT}`; const nw = Math.min(w * (w < 420 ? .5 : .36), Math.max(...rows.map(r => g.measureText(r[0]).width)) + 12), bw = w - nw - 66;
+    rows.forEach((r, i) => { const Y = y + i * rh; label(g, r[0], x, Y + rh / 2, r[3] || C.text); let X = x + nw; for (const [v, col] of r[1]) { const k = v / max * bw; box(g, X, Y + rh * .2, Math.max(0, k - 1), rh * .6, col); X += k; } label(g, r[2], X + 6, Y + rh / 2, r[3] || C.text); });
+}
+const S = {}; let need = true;
+function boot(cfg) { // cfg: stages, ctl, state, draw(g, w, h, 단계), read(단계), tick(ms, 단계), down/move/up(x, y), enter(단계)
+    Object.assign(S, cfg.state, { stage: 1 }); const cv = $('cv'), sync = [];
+    for (const c of cfg.ctl) {
+        let e;
+        if (c.t === 'range') { e = document.createElement('label'); e.className = 'sl'; e.innerHTML = `<span><span>${c.label}</span><b class="num"></b></span><input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}">`; const i = e.querySelector('input'), b = e.querySelector('b'); i.oninput = () => { S[c.k] = +i.value; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.value = S[c.k]; b.textContent = c.fmt ? c.fmt(S[c.k]) : S[c.k]; }); }
+        else if (c.t === 'toggle') { e = document.createElement('label'); e.className = 'tg'; e.innerHTML = `<span>${c.label}</span><input type="checkbox">`; const i = e.querySelector('input'); i.onchange = () => { S[c.k] = i.checked; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.checked = S[c.k]; }); }
+        else { e = document.createElement('div'); e.className = 'btns'; for (const o of c.opts) { const b = document.createElement('button'); b.textContent = o[1]; e.append(b); if (c.k) { b.onclick = () => { S[c.k] = o[0]; if (c.fn) c.fn(); refresh(); }; sync.push(() => b.setAttribute('aria-pressed', S[c.k] === o[0])); } else b.onclick = () => { o[0](); refresh(); }; } }
+        e.dataset.in = c.in; $('ctl').append(e);
+    }
+    function refresh() { need = true; sync.forEach(f => f()); }
+    const n = cfg.stages.length;
+    function stage(k) {
+        S.stage = k; const I = cfg.stages[k - 1];
+        $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f || ''; $('formula').hidden = !I.f; $('hint').textContent = I.hint; $('main-title').textContent = I.main;
+        $('legend').innerHTML = (I.leg || []).map(l => `<span><i style="border-color:${C[l[0]] || l[0]}"></i>${l[1]}</span>`).join('');
+        document.querySelectorAll('#ctl > [data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(k)); }); $('ctl-panel').hidden = ![...$('ctl').children].some(e => !e.hidden);
+        [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === k); b.tabIndex = i + 1 === k ? 0 : -1; }); if (cfg.enter) cfg.enter(k); refresh();
+    }
+    cfg.stages.forEach((I, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = `${i + 1}. ${I.tab}`; b.onclick = () => stage(i + 1); $('tabs').append(b); });
+    $('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const k = clamp(S.stage + d, 1, n); stage(k); $('tabs').children[k - 1].focus(); } });
+    const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let down = false;
+    cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); if (cfg.down) cfg.down(...at(e)); refresh(); });
+    cv.addEventListener('pointermove', e => { if (down && cfg.move) { cfg.move(...at(e)); refresh(); } });
+    for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { down = false; if (cfg.up) cfg.up(); need = true; });
+    window.addEventListener('resize', () => { need = true; });
+    window.__stage = stage; let last = performance.now();
+    function loop(now) { const dt = Math.min(60, now - last); last = now; if (cfg.tick) cfg.tick(dt, S.stage);
+        if (need) { need = false; const { g, w, h } = setup(cv); if (w > 0) { cfg.draw(g, w, h, S.stage); const r = cfg.read ? cfg.read(S.stage) : null; $('read-panel').hidden = !r; if (r) { $('read-title').textContent = r[0]; $('read').innerHTML = r[1].map(q => `<dt>${q[0]}</dt><dd class="num">${q[1]}</dd>`).join(''); } } }
+        requestAnimationFrame(loop); }
+    stage(1); requestAnimationFrame(loop);
+}
+const G = 4, PX = 32, PY = 16, RAYS = 32; // 프로브 간격 4칸, 상자 32 x 16개
+const ht = x => Math.round(24 + 7 * Math.sin(x * .045 + .5) + 2.5 * Math.sin(x * .13) + 1.2 * Math.sin(x * .37)); // 위로 커지는 높이
+const tree = x => { const n = Math.floor(x / 30), c = n * 30 + 8 + Math.floor(hash(n, 0, 3) * 14); return [c, ht(c) + 12, 4 + Math.floor(hash(n, 1, 3) * 3)]; };
+const solid = (x, y) => { if (y < ht(x)) return true; for (const d of [-8, 8]) { const [c, t, r] = tree(x + d); if ((x - c) ** 2 + (y - t) ** 2 < r * r || (Math.abs(x - c) < 1.1 && y < t)) return true; } return false; };
+function place(i, j) { // 프로브 하나: 둘레에 표면이 있는가, 벽 속이면 가장 가까운 빈 칸
+    const cx = i * G + 2, cy = j * G + 2, here = solid(cx, cy); let near = false, best = null, bd = 1e9, reads = 0;
+    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { reads++; const s = solid(cx + x, cy + y); if (s !== here) near = true; if (!s && Math.abs(x) <= 2 && Math.abs(y) <= 2 && x * x + y * y < bd) { bd = x * x + y * y; best = [cx + x, cy + y]; } }
+    return { on: near && !!best, inside: here, at: here && best ? best : [cx, cy], reads };
+}
+const memo = new Map(), probe = (i, j) => { const k = i * 1000 + j; if (!memo.has(k)) memo.set(k, place(i, j)); return memo.get(k); };
+function march(x, y, dx, dy, max) { let n = 0; for (let t = .6; t < max; t += .6) { n++; if (solid(Math.floor(x + dx * t), Math.floor(y + dy * t))) return [t, n, true]; if (y + dy * t > 66) return [t, n, false]; } return [max, n, false]; }
+let V = {}, rd = {}, turn = 0, acc = 0, org = 0, lastNew = [], searched = 0;
+boot({
+    state: { pick: [10, 9], reloc: true, cam: 64, incr: true, look: 0, play: true, sel: true, same: true },
+    ctl: [
+        { k: 'reloc', t: 'toggle', label: '벽 속 프로브를 빈 칸으로 옮기기', in: '2' },
+        { k: 'cam', t: 'range', label: '카메라 위치', in: '3', min: 64, max: 256 },
+        { k: 'incr', t: 'toggle', label: '새로 들어온 칸만 찾기', in: '3' },
+        { k: 'look', t: 'range', label: '보는 방향', in: '4', min: -60, max: 240, step: 5, fmt: v => v + '°' },
+        { k: 'sel', t: 'toggle', label: '안 보이는 프로브는 드물게', in: '4' },
+        { k: 'play', t: 'toggle', label: '계속 갱신', in: '4' },
+        { k: 'same', t: 'toggle', label: '같은 방향 레이끼리 묶기', in: '5' }
+    ],
+    stages: [
+        { tab: '모든 프로브', title: '상자 전체에 고르게 놓은 프로브', main: '프로브 32×16개와 고른 프로브의 레이', hint: '다른 프로브를 눌러 보세요',
+            desc: '<p><b class="t">초록 점</b>은 모두 갱신하는 프로브입니다. 하나마다 <b class="y">레이 32개</b>를 쏘아 둘레의 빛을 잽니다. 그늘에 들어오는 <b>반사된 빛</b>을 이 값으로 구합니다.</p><p>하늘 높이 있는 프로브와 땅속 프로브의 값은 읽는 복셀이 없습니다. 그런데도 <b class="r">레이는 똑같이 씁니다</b>.</p>', f: '레이 = 프로브 수 × 32 × 겹의 수', leg: [['good', '갱신하는 프로브'], ['ray', '고른 프로브의 레이']] },
+        { tab: '표면 근처만', title: '값을 읽을 복셀이 있는 곳만 켜기', main: '켠 프로브와 끈 프로브', hint: '스위치를 끄고 벽 속의 빨간 점을 보세요',
+            desc: '<p>둘레에 표면이 있는 프로브만 <b class="t">켭니다</b>. 나머지 <b>회색 점</b>은 레이를 쏘지 않습니다.</p><p>벽 속 <b class="r">빨간 점</b>은 레이가 바로 막혀 검은 값만 저장합니다. 스위치를 켜면 <b class="m">보라 선</b>을 따라 가장 가까운 빈 칸으로 옮깁니다.</p><p>갈 수 있는 거리는 간격의 절반까지입니다. 그 안에 빈 칸이 없으면 끕니다.</p>', f: '켬 = 둘레에 빈 칸과 찬 칸이 모두 있음\n위치 = 격자점 + 옮긴 거리', leg: [['good', '켠 프로브'], ['gray', '끈 프로브'], ['bad', '벽 속 프로브'], ['c', '옮긴 거리']] },
+        { tab: '새 칸만 찾기', title: '움직일 때 전부 다시 찾지 않기', main: '카메라를 따르는 프로브 상자', hint: '카메라를 조금씩 옮겨 보세요',
+            desc: '<p><b>테두리</b>는 카메라를 따르는 프로브 상자입니다. <b class="l">주황 칸</b>은 이번에 켤지, 어디로 옮길지 찾은 칸입니다.</p><p>스위치를 <b>끄면</b> 한 줄만 들어와도 상자 전체를 다시 찾습니다. 실제 겹 하나에는 16,384개가 있어 이동 중 끊김의 가장 큰 원인이었습니다.</p><p><b>켜면</b> 새로 들어온 줄만 찾습니다. PC에서 가장 긴 프레임이 72.2ms에서 10.9ms로 줄었습니다.</p>', f: '자리 = 프로브 좌표 & (상자 크기 - 1)\n찾을 칸 = 새 상자에 있고 옛 상자에 없는 칸', leg: [['good', '그대로 쓰는 프로브'], ['b', '이번에 찾은 칸']] },
+        { tab: '갱신 차례', title: '화면에 쓰이는 프로브부터 갱신하기', main: '이번 차례에 갱신한 프로브', hint: '보는 방향을 돌려 보세요',
+            desc: '<p><b class="t">초록 점</b>이 이번 차례에 레이를 쏜 프로브이고, <b>어두운 점</b>은 저장한 값을 그대로 둔 프로브입니다.</p><p><b class="y">시야</b> 안의 프로브는 매번, 시야 밖은 <b>4번에 한 번</b> 갱신합니다. 안쪽 <b class="n">파란 테두리</b>는 더 촘촘한 겹이 맡아 이 겹의 값을 읽지 않으므로 <b>8번에 한 번</b>입니다.</p><p>갑자기 뒤를 돌아도 조금 묵은 값이 있어 검게 보이지 않습니다.</p>', f: '갱신 = (번호 + 차례) % 간격 == 0\n간격 = 1 (보임), 4 (안 보임), 8 (안 읽음)', leg: [['good', '이번에 갱신'], ['gray', '기다리는 프로브'], ['ray', '시야'], ['sky', '안쪽 겹이 맡은 범위']] },
+        { tab: '레이 묶기', title: '길이가 비슷한 레이를 함께 돌리기', main: '함께 실행하는 레이 32개의 걸음 수', hint: '다른 프로브를 고르고 스위치를 바꿔 보세요',
+            desc: '<p>GPU는 레이 32개를 <b>한 묶음</b>으로 실행합니다. 먼저 끝난 레이도 가장 긴 레이를 기다리므로 <b class="r">빨간 부분</b>만큼 버려집니다.</p><p>스위치를 <b>끄면</b> 프로브 하나의 32방향을 묶습니다. 땅으로 간 짧은 레이와 하늘로 간 긴 레이가 섞입니다.</p><p><b>켜면</b> 이웃한 프로브 32개의 <b>같은 방향</b> 레이를 묶습니다. 계산 결과는 비트까지 같고 기다림만 달라집니다.</p>', f: '묶음의 시간 ∝ 가장 긴 레이\n낭비 = 1 - 평균 / 최댓값', leg: [['ray', '레이가 걸은 횟수'], ['bad', '기다린 횟수']] }
+    ],
+    enter(k) { if (k === 3) { org = Math.floor(S.cam / G) - PX / 2 - 1; lastNew = []; } if (k === 5) { let b = null; for (let j = 4; j < 12 && !b; j++) for (let i = 8; i < 20; i++) if (probe(i, j).on) { b = [i, j]; break; } S.pick = b || S.pick; } },
+    tick(dt, k) { if (k === 4 && S.play) { acc += dt; if (acc > 350) { acc = 0; turn++; need = true; } } },
+    down(x, y) { if (S.stage === 1 || S.stage === 5) { const i = Math.floor((x - V.ox) / V.s / G), j = Math.floor((V.oy - y) / V.s / G); if (i >= 0 && j >= 0 && i < PX && j < PY) S.pick = [i, j]; } },
+    move(x, y) { this.down(x, y); },
+    draw(g, w, h, k) {
+        const W = PX * G, H = PY * G, sh = k === 5 ? h * .52 : h, view = k === 3 ? W * 1.25 : W, s = Math.min((w - 8) / view, (sh - 8) / H), c0 = k === 3 ? S.cam - view / 2 : 0, ox = (w - view * s) / 2 - c0 * s, oy = (sh + H * s) / 2; V = { s, ox, oy };
+        const X = x => ox + x * s, Y = y => oy - y * s; g.save(); g.beginPath(); g.rect(X(c0), Y(H), view * s, H * s); g.clip(); g.fillStyle = '#334155';
+        for (let x = Math.floor(c0); x < c0 + view; x++) { let y0 = -1; for (let y = 0; y <= H; y++) { const f = y < H && solid(x, y); if (f && y0 < 0) y0 = y; if (!f && y0 >= 0) { g.fillRect(X(x), Y(y), s + .3, (y - y0) * s); y0 = -1; } } } g.restore();
+        const r = Math.max(2, s * .5), all = (i0, f) => { for (let j = 0; j < PY; j++) for (let i = i0; i < i0 + PX; i++) f(i, j, probe(i, j)); };
+        if (k === 1) { all(0, (i, j) => dot(g, X(i * G + 2), Y(j * G + 2), r, C.good)); const [i, j] = S.pick, px = i * G + 2.5, py = j * G + 2.5; for (let n = 0; n < RAYS; n++) { const a = (n + .5) / RAYS * 2 * Math.PI, t = march(px, py, Math.cos(a), Math.sin(a), 90)[0]; line(g, X(px), Y(py), clamp(X(px + Math.cos(a) * t), 0, w), Y(py + Math.sin(a) * t), 'rgba(250,204,21,.75)', 1.2); } dot(g, X(px), Y(py), r + 2, C.ray, '#020617'); rd = { n: PX * PY }; }
+        if (k === 2) { let on = 0, ins = 0; all(0, (i, j, p) => { const x = i * G + 2, y = j * G + 2; if (!p.on && !(p.inside && !S.reloc && near(i, j))) { dot(g, X(x), Y(y), r * .7, '#475569'); return; } on++; if (p.inside) { ins++; if (S.reloc) { line(g, X(x), Y(y), X(p.at[0] + .5), Y(p.at[1] + .5), C.c, 2); dot(g, X(p.at[0] + .5), Y(p.at[1] + .5), r, C.good); } else dot(g, X(x), Y(y), r, C.bad); } else dot(g, X(x), Y(y), r, C.good); }); rd = { on, ins }; }
+        if (k === 3) { const want = Math.floor(S.cam / G) - PX / 2; if (want !== org) { const a = org; lastNew = []; for (let i = want; i < want + PX; i++) if (!S.incr || i < a || i >= a + PX) lastNew.push(i); searched = lastNew.length * PY; org = want; }
+            all(org, (i, j, p) => { const nw = lastNew.includes(i); if (nw) box(g, X(i * G) + 1, Y(j * G + G) + 1, G * s - 2, G * s - 2, 'rgba(251,146,60,.22)', C.b, 1); dot(g, X(p.at[0] + .5), Y(p.at[1] + .5), p.on ? r : r * .6, p.on ? C.good : '#475569'); }); box(g, X(org * G), Y(H), W * s, H * s, null, C.text, 2); dot(g, X(S.cam), Y(Math.min(H - 4, ht(S.cam) + 6)), 6, C.ray, '#020617'); }
+        if (k === 4) { const cx = W / 2, cy = ht(cx) + 5, a = S.look * Math.PI / 180, hf = .62, R = 200; g.save(); g.beginPath(); g.rect(X(0), Y(H), W * s, H * s); g.clip(); g.fillStyle = 'rgba(250,204,21,.10)'; g.beginPath(); g.moveTo(X(cx), Y(cy)); g.lineTo(X(cx + Math.cos(a - hf) * R), Y(cy + Math.sin(a - hf) * R)); g.lineTo(X(cx + Math.cos(a + hf) * R), Y(cy + Math.sin(a + hf) * R)); g.fill(); g.restore();
+            const iw = 26, ih = 14; box(g, X(cx - iw), Y(cy + ih), 2 * iw * s, 2 * ih * s, null, C.sky, 2); let up = 0, on = 0, n = 0; all(0, (i, j, p) => { if (!p.on) return; n++; on++; const x = p.at[0] + .5 - cx, y = p.at[1] + .5 - cy, ang = Math.atan2(y, x), d = Math.abs(mod(ang - a + Math.PI, 2 * Math.PI) - Math.PI), inn = Math.abs(x) < iw - 4 && Math.abs(y) < ih - 4, gap = !S.sel ? 1 : inn ? 8 : d < hf + .08 ? 1 : 4, now = (n + turn) % gap === 0; if (now) up++; dot(g, X(p.at[0] + .5), Y(p.at[1] + .5), now ? r + .6 : r * .8, now ? C.good : '#64748b'); }); dot(g, X(cx), Y(cy), 6, C.ray, '#020617'); rd = { up, on }; }
+        if (k === 5) { const set = [], on = []; all(0, (i, j, p) => { if (p.on) on.push([i, j, p, (i - S.pick[0]) ** 2 + (j - S.pick[1]) ** 2]); }); on.sort((a, b) => a[3] - b[3]); const a0 = 1.05;
+            if (S.same) for (const o of on.slice(0, RAYS)) set.push([o[2].at, a0]); else for (let n = 0; n < RAYS; n++) set.push([on[0][2].at, (n + .5) / RAYS * 2 * Math.PI]);
+            on.forEach(o => dot(g, X(o[2].at[0] + .5), Y(o[2].at[1] + .5), r * .7, '#64748b')); const st = set.map(([p, a]) => { const x = p[0] + .5, y = p[1] + .5, m = march(x, y, Math.cos(a), Math.sin(a), 110); g.save(); g.beginPath(); g.rect(0, 0, w, sh); g.clip(); line(g, X(x), Y(y), X(x + Math.cos(a) * m[0]), Y(y + Math.sin(a) * m[0]), 'rgba(250,204,21,.7)', 1.2); g.restore(); dot(g, X(x), Y(y), r, C.good); return m[1]; });
+            const mx = Math.max(...st), sum = st.reduce((p, c) => p + c, 0), bw = (w - 24) / RAYS, b = h - 10, bh = h - sh - 34; label(g, '레이마다 걸은 횟수 (노랑)와 기다린 횟수 (빨강)', 12, sh + 12, C.soft); st.forEach((v, i) => { box(g, 12 + i * bw, b - bh, bw - 2, bh, 'rgba(248,113,113,.55)'); box(g, 12 + i * bw, b - bh * v / mx, bw - 2, bh * v / mx, C.ray); }); rd = { mx, avg: sum / RAYS, lost: 1 - sum / RAYS / mx }; }
+    },
+    read(k) {
+        const f = n => n.toLocaleString('ko-KR');
+        if (k === 1) return ['한 차례의 레이', [['프로브', rd.n], ['레이', f(rd.n * RAYS)]]];
+        if (k === 2) return ['한 차례의 레이', [['켠 프로브', `${rd.on} / ${PX * PY}`], ['그중 벽 속에서 시작', rd.ins], ['레이', f(rd.on * RAYS)]]];
+        if (k === 3) return ['마지막으로 옮길 때', [['찾은 칸', searched], ['상자 전체', PX * PY]]];
+        if (k === 4) return ['이번 차례', [['갱신한 프로브', `${rd.up} / ${rd.on}`], ['비율', Math.round(rd.up / rd.on * 100) + '%']]];
+        return ['레이 32개', [['가장 긴 레이', rd.mx + '걸음'], ['평균', rd.avg.toFixed(1) + '걸음'], ['기다리며 버린 비율', Math.round(rd.lost * 100) + '%']]];
+    }
+});
+function near(i, j) { return probe(i, j).on; }
+})();
+</script>
+</body>
+</html>

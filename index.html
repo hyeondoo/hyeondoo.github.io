@@ -557,6 +557,223 @@
                     </li>
                 </ul>
             </section>
+            <section class="topic" data-topic="godot" style="--c: #a3e635" aria-labelledby="t-godot">
+                <div class="topic-head">
+                    <h2 id="t-godot">Godot 복셀 렌더러</h2>
+                    <p>Godot에서 작은 복셀로 끝없는 지형을 만들고 빠르게 그리는 방법</p>
+                </div>
+                <ul class="post-list">
+                    <li data-id="godot_voxel_renderer" data-short="Godot 복셀 렌더러" data-related="voxel_lod_clipmap voxel_face_raster voxel_light_cache voxel_probe_clipmap"
+                        data-keywords="godot 고도 복셀 렌더러 voxel renderer compute shader 컴퓨트 셰이더 성능 측정 benchmark 프로파일링 마이크로 복셀">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./godot_voxel_renderer.html">
+                                <div class="post-top">
+                                    <span class="post-title">Godot 복셀 렌더러 구조와 측정</span>
+                                    <span class="post-file">godot_voxel_renderer.html</span>
+                                </div>
+                                <p class="post-desc">한 프레임의 처리 순서와, 단계마다 4K 시간이 어떻게 줄었는지 RTX 4070 Laptop에서 잰 값</p>
+                                <p class="post-when"><b>이럴 때</b> 작은 복셀 렌더러를 처음부터 설계하거나 어디가 느린지 찾을 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/godot_voxel_renderer.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+
+                    <li data-id="voxel_lod_clipmap" data-short="겹친 상자 LOD" data-related="voxel_sparse_bricks voxel_infinite_terrain"
+                        data-keywords="clipmap 클립맵 lod level of detail toroidal 토로이달 스크롤 상자 복셀 지형 거리 경계 블렌딩 dither">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_lod_clipmap.html">
+                                <div class="post-top">
+                                    <span class="post-title">겹친 상자 LOD</span>
+                                    <span class="post-file">voxel_lod_clipmap.html</span>
+                                </div>
+                                <p class="post-desc">거리마다 복셀을 2배로 키운 상자를 겹치고, 카메라를 따라 바뀐 줄만 채우고, 경계를 섞는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 작은 복셀로 수백 m를 보여 주면서 메모리를 아낄 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">카메라를 따르는 격자</span>
+                                    <span class="tag">바뀐 곳만 갱신</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_lod_clipmap.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+
+                    <li data-id="voxel_sparse_bricks" data-short="표면 묶음 저장" data-related="voxel_lod_clipmap"
+                        data-keywords="sparse brick map 브릭맵 희소 distance field 거리장 레이마칭 ray marching dda 압축 메모리 svo">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_sparse_bricks.html">
+                                <div class="post-top">
+                                    <span class="post-title">표면 묶음과 빈 거리</span>
+                                    <span class="post-file">voxel_sparse_bricks.html</span>
+                                </div>
+                                <p class="post-desc">빈 곳은 거리만 적어 레이가 건너뛰고, 표면이 지나는 묶음만 저장하는 과정과 저장 방식 네 가지의 비교</p>
+                                <p class="post-when"><b>이럴 때</b> 복셀 데이터가 메모리를 너무 많이 쓰거나 레이가 느릴 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_sparse_bricks.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+
+                    <li data-id="voxel_face_raster" data-short="보이는 면 그리기" data-related="voxel_sparse_bricks voxel_meshing_optimizations"
+                        data-keywords="visibility buffer 가시성 버퍼 hi-z hiz occlusion culling 오클루전 컬링 two-pass gpu driven indirect draw 래스터 rasterization">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_face_raster.html">
+                                <div class="post-top">
+                                    <span class="post-title">보이는 복셀 면만 그리기</span>
+                                    <span class="post-file">voxel_face_raster.html</span>
+                                </div>
+                                <p class="post-desc">픽셀마다 레이를 쏘는 대신 드러난 면을 찾고, 지난 프레임에 보인 묶음으로 가려진 것을 빼는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 해상도를 올리면 복셀 레이 비용이 너무 커질 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">깊이 버퍼</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_face_raster.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+
+                    <li data-id="voxel_light_cache" data-short="복셀 빛 저장" data-related="voxel_face_raster voxel_probe_clipmap"
+                        data-keywords="light cache surface cache hash table 해시 표 라이트 캐시 그림자 shadow 스페큘러 specular ggx 번들거림 캐시 줄">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_light_cache.html">
+                                <div class="post-top">
+                                    <span class="post-title">복셀마다 한 번만 계산하는 빛</span>
+                                    <span class="post-file">voxel_light_cache.html</span>
+                                </div>
+                                <p class="post-desc">같은 복셀의 픽셀이 빛을 반복 계산하지 않게 표에 저장하고, 이웃을 나란히 두고, 번들거림을 더하는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 복셀 한 칸을 한 색으로 칠하면서 그림자와 간접광 비용을 줄일 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">간접광</span>
+                                    <span class="tag">바뀐 곳만 갱신</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_light_cache.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+
+                    <li data-id="voxel_probe_clipmap" data-short="지형 DDGI" data-related="2d_ddgi voxel_light_cache"
+                        data-keywords="ddgi probe 프로브 gi global illumination 전역 조명 간접 조명 relocation classification 갱신 주기 ray coherence">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_probe_clipmap.html">
+                                <div class="post-top">
+                                    <span class="post-title">넓은 지형의 DDGI 프로브 줄이기</span>
+                                    <span class="post-file">voxel_probe_clipmap.html</span>
+                                </div>
+                                <p class="post-desc">표면 근처만 켜고, 새로 들어온 칸만 찾고, 화면에 쓰이는 프로브부터 갱신하는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> DDGI를 넓은 야외 지형에 넣었더니 프로브가 너무 많을 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">간접광</span>
+                                    <span class="tag">카메라를 따르는 격자</span>
+                                    <span class="tag">바뀐 곳만 갱신</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_probe_clipmap.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+
+                    <li data-id="voxel_infinite_terrain" data-short="끝없는 지형" data-related="voxel_lod_clipmap"
+                        data-keywords="procedural generation 절차적 생성 노이즈 noise biome 바이옴 기후 floating origin 원점 이동 float precision 정밀도 결정적 deterministic">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_infinite_terrain.html">
+                                <div class="post-top">
+                                    <span class="post-title">끝없는 지형과 먼 곳의 정밀도</span>
+                                    <span class="post-file">voxel_infinite_terrain.html</span>
+                                </div>
+                                <p class="post-desc">좌표만으로 높이와 나무를 만들고, 지형을 섞고, 멀리 가도 좌표가 뭉개지지 않게 하는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 끝없는 지형을 저장하지 않고 만들거나 멀리서 지형이 깨질 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                    <span class="tag">높이맵</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_infinite_terrain.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+
+                    <li data-id="voxel_character_collision" data-short="복셀 캐릭터" data-related="voxel_lod_clipmap voxel_infinite_terrain"
+                        data-keywords="character controller 캐릭터 컨트롤러 collision 충돌 aabb step up 계단 오르기 카메라 흔들림 async readback 비동기 읽기">
+                        <article class="post-card">
+                            <a class="post-main-link" href="./voxel_character_collision.html">
+                                <div class="post-top">
+                                    <span class="post-title">복셀 위를 걷는 캐릭터</span>
+                                    <span class="post-file">voxel_character_collision.html</span>
+                                </div>
+                                <p class="post-desc">상자와 복셀을 축마다 비교하고, 턱을 올라서고, GPU에서 복셀이 늦게 도착해도 빠지지 않게 하는 과정</p>
+                                <p class="post-when"><b>이럴 때</b> 물리 엔진의 메시 없이 복셀 지형을 걷게 할 때</p>
+                            </a>
+                            <div class="card-footer">
+                                <div class="tags">
+                                    <span class="tag">Godot</span>
+                                    <span class="tag">복셀</span>
+                                </div>
+                                <div class="doc-links">
+                                    <a class="agent-link" href="./agents/voxel_character_collision.md" title="실제 구현용 AI 에이전트 기술 명세서 (Raw Markdown)">
+                                        3D Spec · AGENTS.md
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+            </section>
+
             <section class="topic" data-topic="water" style="--c: #60a5fa" aria-labelledby="t-water">
                 <div class="topic-head">
                     <h2 id="t-water">물</h2>

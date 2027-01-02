@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>복셀 지형을 걷는 캐릭터</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#wrap-main { padding-bottom: 54%; }
+.shot { margin: 10px 0 0; } .shot img { display: block; width: 100%; border-radius: 6px; } .shot figcaption { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 96%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>복셀 충돌: 물리 엔진 없이 복셀 위를 걷기</h1>
+        <p>0.05m 복셀로 만든 땅의 단면입니다. 화면을 누르고 있으면 캐릭터가 그쪽으로 걷고, 머리 위쪽을 누르면 뜁니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="복셀 지형과 캐릭터"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel" id="ctl-panel"><h3>조작</h3><div class="ctl" id="ctl"></div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <p class="src"><a href="./agents/voxel_character_collision.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const C = { a: '#22d3ee', b: '#fb923c', c: '#a78bfa', good: '#4ade80', bad: '#f87171', ray: '#facc15', pink: '#f472b6', sky: '#60a5fa', gray: '#64748b', soft: '#94a3b8', text: '#e2e8f0', soil: '#3f4a5f', dark: '#05080f' };
+const LV = ['#22d3ee', '#4ade80', '#facc15', '#fb923c', '#f472b6'];
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mod = (a, n) => ((a % n) + n) % n;
+function hash(x, y, s) { let h = Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841) ^ Math.imul(s | 0, 0xcb1ab31f); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return (h >>> 8) / 16777216; }
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || C.text; g.fillText(s, x, y); }
+function line(g, x0, y0, x1, y1, col, lw, dash) { g.strokeStyle = col; g.lineWidth = lw || 1.5; g.setLineDash(dash || []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]); }
+function dot(g, x, y, r, col, ring) { g.beginPath(); g.arc(x, y, r, 0, 7); if (col) { g.fillStyle = col; g.fill(); } if (ring) { g.strokeStyle = ring; g.lineWidth = 2; g.stroke(); } }
+function box(g, x, y, w, h, fill, stroke, lw) { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1.5; g.strokeRect(x, y, w, h); } }
+// 가로 막대 여러 줄. rows: [이름, [[값, 색], ...], 뒤에 쓸 글]
+function bars(g, x, y, w, rows, max, rh) {
+    g.font = `600 12px ${FONT}`; const nw = Math.min(w * (w < 420 ? .5 : .36), Math.max(...rows.map(r => g.measureText(r[0]).width)) + 12), bw = w - nw - 66;
+    rows.forEach((r, i) => { const Y = y + i * rh; label(g, r[0], x, Y + rh / 2, r[3] || C.text); let X = x + nw; for (const [v, col] of r[1]) { const k = v / max * bw; box(g, X, Y + rh * .2, Math.max(0, k - 1), rh * .6, col); X += k; } label(g, r[2], X + 6, Y + rh / 2, r[3] || C.text); });
+}
+const S = {}; let need = true;
+function boot(cfg) { // cfg: stages, ctl, state, draw(g, w, h, 단계), read(단계), tick(ms, 단계), down/move/up(x, y), enter(단계)
+    Object.assign(S, cfg.state, { stage: 1 }); const cv = $('cv'), sync = [];
+    for (const c of cfg.ctl) {
+        let e;
+        if (c.t === 'range') { e = document.createElement('label'); e.className = 'sl'; e.innerHTML = `<span><span>${c.label}</span><b class="num"></b></span><input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}">`; const i = e.querySelector('input'), b = e.querySelector('b'); i.oninput = () => { S[c.k] = +i.value; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.value = S[c.k]; b.textContent = c.fmt ? c.fmt(S[c.k]) : S[c.k]; }); }
+        else if (c.t === 'toggle') { e = document.createElement('label'); e.className = 'tg'; e.innerHTML = `<span>${c.label}</span><input type="checkbox">`; const i = e.querySelector('input'); i.onchange = () => { S[c.k] = i.checked; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.checked = S[c.k]; }); }
+        else { e = document.createElement('div'); e.className = 'btns'; for (const o of c.opts) { const b = document.createElement('button'); b.textContent = o[1]; e.append(b); if (c.k) { b.onclick = () => { S[c.k] = o[0]; if (c.fn) c.fn(); refresh(); }; sync.push(() => b.setAttribute('aria-pressed', S[c.k] === o[0])); } else b.onclick = () => { o[0](); refresh(); }; } }
+        e.dataset.in = c.in; $('ctl').append(e);
+    }
+    function refresh() { need = true; sync.forEach(f => f()); }
+    const n = cfg.stages.length;
+    function stage(k) {
+        S.stage = k; const I = cfg.stages[k - 1];
+        $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f || ''; $('formula').hidden = !I.f; $('hint').textContent = I.hint; $('main-title').textContent = I.main;
+        $('legend').innerHTML = (I.leg || []).map(l => `<span><i style="border-color:${C[l[0]] || l[0]}"></i>${l[1]}</span>`).join('');
+        document.querySelectorAll('#ctl > [data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(k)); }); $('ctl-panel').hidden = ![...$('ctl').children].some(e => !e.hidden);
+        [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === k); b.tabIndex = i + 1 === k ? 0 : -1; }); if (cfg.enter) cfg.enter(k); refresh();
+    }
+    cfg.stages.forEach((I, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = `${i + 1}. ${I.tab}`; b.onclick = () => stage(i + 1); $('tabs').append(b); });
+    $('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const k = clamp(S.stage + d, 1, n); stage(k); $('tabs').children[k - 1].focus(); } });
+    const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let down = false;
+    cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); if (cfg.down) cfg.down(...at(e)); refresh(); });
+    cv.addEventListener('pointermove', e => { if (down && cfg.move) { cfg.move(...at(e)); refresh(); } });
+    for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { down = false; if (cfg.up) cfg.up(); need = true; });
+    window.addEventListener('resize', () => { need = true; });
+    window.__stage = stage; let last = performance.now();
+    function loop(now) { const dt = Math.min(60, now - last); last = now; if (cfg.tick) cfg.tick(dt, S.stage);
+        if (need) { need = false; const { g, w, h } = setup(cv); if (w > 0) { cfg.draw(g, w, h, S.stage); const r = cfg.read ? cfg.read(S.stage) : null; $('read-panel').hidden = !r; if (r) { $('read-title').textContent = r[0]; $('read').innerHTML = r[1].map(q => `<dt>${q[0]}</dt><dd class="num">${q[1]}</dd>`).join(''); } } }
+        requestAnimationFrame(loop); }
+    stage(1); requestAnimationFrame(loop);
+}
+const U = .05, HW = 5, HH = 35, WX = 420; // 복셀 한 변, 몸의 절반 너비(0.25m)와 키(1.75m), 땅의 길이
+const PTS = [[0, 30], [60, 30], [100, 34], [150, 34], [190, 52], [225, 52], [226, 62], [260, 62], [300, 30], [330, 30], [331, 36], [350, 36], [351, 62], [380, 62], [420, 62]];
+const gr = new Int16Array(WX); for (let x = 0, i = 0; x < WX; x++) { while (PTS[i + 1][0] < x) i++; const [a, b] = PTS[i], [c, d] = PTS[i + 1]; let v = b + (d - b) * (x - a) / (c - a); if (x > 60 && x < 190) v += Math.floor(hash(x >> 2, 0, 5) * 3); gr[x] = Math.round(v); }
+const solid = (x, y) => x < 0 || x >= WX || y < gr[x]; const P = 48; // 복사해 온 상자의 절반 너비
+let c, patch, req, clock, trace, dir = 0, tx = 0, jump = false, wait = false, hitAt = [];
+function reset() { c = { x: 30, y: gr[30] + 6, vy: 0, ground: false, eye: 0, climb: 10 }; patch = { x: 30 }; req = null; clock = 0; trace = []; dir = 0; hitAt = []; }
+const known = x => S.stage < 5 || (x >= patch.x - P && x < patch.x + P);
+function test(px, py, mark) { const x0 = Math.floor(px - HW + 1e-4), x1 = Math.floor(px + HW - 1e-4), y0 = Math.floor(py + 1e-4), y1 = Math.floor(py + HH - 1e-4); let r = 0; for (let x = x0; x <= x1; x++) { if (!known(x)) { r |= 2; continue; } for (let y = y0; y <= y1; y++) if (solid(x, y)) { r |= 1; if (mark) hitAt.push([x, y]); else if (r === 1) break; } } return r; }
+function slideX(d) { const s = Math.sign(d); let left = Math.abs(d); while (left > 1e-6) { const n = Math.min(left, .25); const r = test(c.x + s * n, c.y); if (r) { if (r & 2) wait = true; return left; } c.x += s * n; left -= n; } return 0; }
+function step(dt) {
+    hitAt = []; wait = false; const v = dir * 4 / U * dt, dy0 = c.vy; if (jump && c.ground) c.vy = Math.sqrt(2 * 18 * 1.1); jump = false; c.vy -= 18 * dt; const dy = c.vy / U * dt;
+    if (S.stage === 1) { if (test(c.x + v, c.y + dy)) { test(c.x + v, c.y + dy, true); c.ground = true; c.vy = 0; } else { c.x += v; c.y += dy; c.ground = false; } }
+    else {
+        const was = c.ground, left = slideX(v), lim = S.stepUp / U; c.climb = Math.min(lim, c.climb + Math.abs(v) * 1.19);
+        if (left > 0 && !wait && S.stage >= 3 && was) { const y0 = c.y, x0 = c.x; let up = 0; while (up < Math.min(lim, c.climb + 1e-6)) { up++; if (test(c.x, y0 + up)) break; if (!test(c.x + Math.sign(v) * Math.min(left, .25), y0 + up)) { c.y = y0 + up; slideX(Math.sign(v) * left); if (Math.abs(c.x - x0) > 1e-4) c.climb -= up; else c.y = y0; break; } } if (c.y === y0) test(c.x + Math.sign(v) * .3, c.y, true); } else if (left > 0) test(c.x + Math.sign(v) * .3, c.y, true);
+        let rest = Math.abs(dy), s = Math.sign(dy); c.ground = false; while (rest > 1e-6) { const n = Math.min(rest, .25), r = test(c.x, c.y + s * n); if (r) { if (s < 0) { c.ground = true; c.y = Math.round(c.y); } c.vy = 0; break; } c.y += s * n; rest -= n; }
+        if (S.stage >= 3 && was && !c.ground && dy0 <= 0) for (let d = 1; d <= lim; d++) if (test(c.x, c.y - d)) { c.y = Math.floor(c.y - d + 1 + 1e-4); c.ground = true; c.vy = 0; break; }
+    }
+    const aim = c.y + 32; c.eye = c.eye ? aim + (c.eye - aim) * Math.exp(-S.smooth * dt) : aim; if (S.smooth === 0) c.eye = aim;
+    if (S.stage === 5) { clock++; if (!req && Math.abs(c.x - patch.x) > 16) req = { x: Math.round(c.x) + dir * 8, at: clock + S.lag }; if (req && clock >= req.at) { patch = { x: req.x }; req = null; } }
+    trace.push([aim, c.eye]); if (trace.length > 240) trace.shift();
+}
+reset(); let V = {}, left = 0;
+boot({
+    state: { stepUp: .5, smooth: 16, lag: 3 },
+    ctl: [
+        { k: 'stepUp', t: 'range', label: '올라설 높이', in: '3', min: .05, max: .8, step: .05, fmt: v => v.toFixed(2) + 'm' },
+        { k: 'smooth', t: 'range', label: '눈이 따라가는 빠르기', in: '4', min: 0, max: 30, step: 2, fmt: v => v || '바로' },
+        { k: 'lag', t: 'range', label: '상자가 도착하는 데 걸리는 프레임', in: '5', min: 1, max: 60 },
+        { t: 'btns', in: '1 2 3 4 5', opts: [[() => { dir = -1; tx = -1; }, '← 걷기'], [() => { dir = 0; }, '멈춤'], [() => { dir = 1; tx = 1; }, '걷기 →'], [() => { jump = true; }, '뛰기'], [() => { reset(); }, '처음으로']] }
+    ],
+    stages: [
+        { tab: '통째로 이동', title: '가로와 세로를 한 번에 옮기면', main: '땅에 닿으면 걷지 못하는 캐릭터', hint: '걷기를 눌러 보세요',
+            desc: '<p><b class="n">하늘색 상자</b>가 캐릭터입니다. 복셀이 계속 바뀌는 지형은 물리 엔진의 메시로 만들기 어려워, 상자와 복셀을 직접 비교합니다.</p><p>가로 이동과 떨어지는 이동을 <b>한꺼번에</b> 더해 옮길 자리를 검사합니다. 땅에 서 있으면 아래쪽이 늘 <b class="r">부딪힌 칸</b>이라 가로 이동까지 취소됩니다.</p>', f: '겹침(위치 + 속도 × dt) → 움직임 전부 취소', leg: [['a', '캐릭터'], ['bad', '부딪힌 칸']] },
+        { tab: '축마다 이동', title: '가로를 옮긴 뒤 세로를 따로 옮기기', main: '한 칸 턱에 막히는 캐릭터', hint: '오른쪽으로 걸어 보세요',
+            desc: '<p>가로와 세로를 따로 검사합니다. 아래가 막혀도 <b>가로 이동은 그대로</b>라 평지를 걸을 수 있습니다.</p><p>그러나 높이 5cm인 <b class="r">한 칸 턱</b>도 벽과 똑같이 막습니다. 작은 복셀일수록 땅이 늘 울퉁불퉁해 거의 걸을 수 없습니다.</p>', f: 'x를 옮기고 검사 → z → y\n닿은 축의 속도만 0', leg: [['a', '캐릭터'], ['bad', '부딪힌 칸']] },
+        { tab: '올라서기', title: '낮은 턱은 몸을 들어 지나가기', main: '오를 수 있는 턱과 막는 벽', hint: '올라설 높이를 바꾸며 언덕과 절벽을 지나 보세요',
+            desc: '<p>가로가 막히면 몸을 <b>한 칸씩 들어 보고</b> 지나갈 수 있는 가장 낮은 높이에 올라섭니다.</p><p>턱이 이어진 가파른 비탈도 벽처럼 막아야 합니다. 그래서 오를 수 있는 높이를 <b class="t">초록 막대</b>에 모아 두고 쓰며, 앞으로 간 만큼만 다시 채웁니다. 채우는 비율이 곧 <b>50° 비탈</b>입니다.</p><p>내려갈 때도 같은 높이까지는 땅에 붙어 내려갑니다.</p>', f: '남은 높이 += 걸은 거리 × tan(50°)\n오를 높이 ≤ min(남은 높이, 올라설 높이)', leg: [['a', '캐릭터'], ['good', '남은 오를 높이'], ['bad', '부딪힌 칸']] },
+        { tab: '눈 부드럽게', title: '몸은 계단을, 눈은 비탈을 따라가기', main: '아래 그래프: 몸이 정한 눈 높이와 실제 눈 높이', hint: '오른쪽으로 걸으며 0과 16을 비교하세요',
+            desc: '<p>몸은 한 칸씩 순간 이동합니다. 카메라를 몸에 바로 붙이면 <b class="l">주황 선</b>처럼 화면이 덜덜 떨립니다.</p><p><b class="n">하늘색 선</b>은 실제 카메라입니다. 남은 차이를 매초 같은 비율로 줄여 계단을 비탈처럼 지나갑니다.</p><p>값이 작으면 더 부드럽지만 늦게 따라옵니다. 충돌은 몸의 위치로만 계산하므로 달라지지 않습니다.</p>', f: '눈 = 목표 + (눈 - 목표) × exp(-빠르기 × dt)', leg: [['b', '몸이 정한 높이'], ['a', '카메라 높이']] },
+        { tab: 'GPU에서 받기', title: '복셀이 도착하기 전에는 기다리기', main: '캐릭터 둘레만 복사해 온 상자', hint: '프레임 수를 60으로 늘리고 걸어 보세요',
+            desc: '<p>지형은 GPU 메모리에만 있고 충돌은 CPU에서 합니다. 그래서 캐릭터 둘레의 <b class="t">초록 상자</b>만 복사해 옵니다.</p><p>복사를 기다리며 멈추면 프레임이 끊깁니다. 요청만 해 두고 2~3프레임 뒤에 받습니다. <b class="l">주황 점선</b>이 아직 오지 않은 상자입니다.</p><p>상자 밖은 비었는지 찼는지 <b>모르는 칸</b>입니다. 빈 칸으로 여기면 땅으로 빠지므로, 도착할 때까지 그 앞에서 <b class="r">기다립니다</b>.</p>', f: '칸 = 빔 | 참 | 모름\n모름에 닿음 → 이동 보류 (속도 유지)', leg: [['good', '받은 상자'], ['b', '요청한 상자'], ['bad', '기다리는 중']] }
+    ],
+    enter() { reset(); },
+    down(x, y) { const wx = V.x0 + x / V.s, wy = (V.b - y) / V.s; dir = wx > c.x ? 1 : -1; tx = 0; if (wy > c.y + HH) jump = true; },
+    move(x, y) { const wx = V.x0 + x / V.s; dir = wx > c.x ? 1 : -1; },
+    up() { dir = 0; },
+    tick(dt) { left = Math.min(60, left + dt); while (left >= 16.6) { left -= 16.6; step(1 / 60); } need = true; },
+    draw(g, w, h, k) {
+        const gh = k === 4 ? h * .3 : 0, s = w / (w > 560 ? 170 : 110), view = w / s, x0 = clamp(c.x - view / 2, 0, WX - view), mid = c.eye - 12, b = (h - gh) * .55 + mid * s; V = { s, x0, b }; const X = x => (x - x0) * s, Y = y => b - y * s;
+        g.save(); g.beginPath(); g.rect(0, 0, w, h - gh); g.clip();
+        for (let x = Math.floor(x0); x < x0 + view + 1 && x < WX; x++) { const u = !known(x); g.fillStyle = u ? '#1a2233' : x & 1 ? '#4a5a72' : '#435269'; g.fillRect(X(x), Y(gr[x]), s + .3, h); } g.strokeStyle = 'rgba(2,6,23,.35)'; g.lineWidth = 1; g.beginPath(); for (let y = Math.floor((b - h) / s); y < b / s; y++) { if (Y(y) < 0) break; for (let x = Math.floor(x0); x < x0 + view && x < WX; x++) if (y < gr[x]) { g.moveTo(X(x), Y(y)); g.lineTo(X(x + 1), Y(y)); } } g.stroke();
+        if (k === 5) { box(g, X(patch.x - P), Y(c.y + 78), 2 * P * s, 120 * s, null, C.good, 2); if (req) { g.setLineDash([6, 5]); box(g, X(req.x - P), Y(c.y + 74), 2 * P * s, 112 * s, null, C.b, 2); g.setLineDash([]); } }
+        box(g, X(c.x - HW), Y(c.y + HH), HW * 2 * s, HH * s, wait ? 'rgba(248,113,113,.35)' : 'rgba(34,211,238,.28)', wait ? C.bad : C.a, 2); const ey = k >= 4 ? c.eye : c.y + 32; dot(g, X(c.x + (dir || 1) * 2), Y(ey), 4, C.ray, '#020617');
+        for (const [x, y] of hitAt) box(g, X(x), Y(y + 1), s, s, C.bad); if (k === 3) { const m = S.stepUp / U; box(g, X(c.x - HW - 5), Y(c.y + m), 2.5 * s, m * s, 'rgba(74,222,128,.15)', C.good, 1); box(g, X(c.x - HW - 5), Y(c.y + c.climb), 2.5 * s, c.climb * s, C.good); } if (wait) label(g, '상자를 기다리는 중', X(c.x), Y(c.y + HH + 5), C.bad, 'center'); g.restore();
+        if (k === 4) { const y0 = h - gh; box(g, 0, y0, w, gh, '#0b1220'); line(g, 0, y0, w, y0, '#334155', 1); const lo = Math.min(...trace.flat()) - 3, hi = Math.max(...trace.flat()) + 3, q = Math.max(24, hi - lo); [C.b, C.a].forEach((col, n) => { g.strokeStyle = col; g.lineWidth = n ? 2.4 : 1.4; g.beginPath(); trace.forEach((t, i) => { const x = w - (trace.length - i) * w / 240, y = h - 8 - (t[n] - lo) / q * (gh - 16); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }); }
+    },
+    read(k) {
+        const m = v => (v * U).toFixed(2) + 'm'; const r = [['가로 위치', m(c.x)], ['발 높이', m(c.y)]]; if (k === 3) r.push(['남은 오를 높이', m(Math.max(0, c.climb))]); if (k === 4) r.push(['눈의 늦음', ((c.y + 32 - c.eye) * U * 100).toFixed(1) + 'cm']); if (k === 5) r.push(['상태', wait ? '기다림' : req ? '요청해 둠' : '받음']); return ['캐릭터', r];
+    }
+});
+})();
+</script>
+</body>
+</html>

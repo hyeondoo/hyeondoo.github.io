@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>표면 묶음 저장과 빈 공간 건너뛰기</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#wrap-main { padding-bottom: 54%; }
+.shot { margin: 10px 0 0; } .shot img { display: block; width: 100%; border-radius: 6px; } .shot figcaption { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 96%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>표면 묶음: 복셀을 작게 저장하고 빈 곳은 한 번에 건너뛰기</h1>
+        <p>지형을 옆에서 자른 64×32칸 격자입니다. 파란 테두리의 4×4칸이 묶음 하나이며, 실제 3D에서는 8×8×8칸입니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="복셀 격자와 레이"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel" id="ctl-panel"><h3>조작</h3><div class="ctl" id="ctl"></div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <p class="src"><a href="./agents/voxel_sparse_bricks.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const C = { a: '#22d3ee', b: '#fb923c', c: '#a78bfa', good: '#4ade80', bad: '#f87171', ray: '#facc15', pink: '#f472b6', sky: '#60a5fa', gray: '#64748b', soft: '#94a3b8', text: '#e2e8f0', soil: '#3f4a5f', dark: '#05080f' };
+const LV = ['#22d3ee', '#4ade80', '#facc15', '#fb923c', '#f472b6'];
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mod = (a, n) => ((a % n) + n) % n;
+function hash(x, y, s) { let h = Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841) ^ Math.imul(s | 0, 0xcb1ab31f); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return (h >>> 8) / 16777216; }
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || C.text; g.fillText(s, x, y); }
+function line(g, x0, y0, x1, y1, col, lw, dash) { g.strokeStyle = col; g.lineWidth = lw || 1.5; g.setLineDash(dash || []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]); }
+function dot(g, x, y, r, col, ring) { g.beginPath(); g.arc(x, y, r, 0, 7); if (col) { g.fillStyle = col; g.fill(); } if (ring) { g.strokeStyle = ring; g.lineWidth = 2; g.stroke(); } }
+function box(g, x, y, w, h, fill, stroke, lw) { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1.5; g.strokeRect(x, y, w, h); } }
+// 가로 막대 여러 줄. rows: [이름, [[값, 색], ...], 뒤에 쓸 글]
+function bars(g, x, y, w, rows, max, rh) {
+    g.font = `600 12px ${FONT}`; const nw = Math.min(w * (w < 420 ? .5 : .36), Math.max(...rows.map(r => g.measureText(r[0]).width)) + 12), bw = w - nw - 66;
+    rows.forEach((r, i) => { const Y = y + i * rh; label(g, r[0], x, Y + rh / 2, r[3] || C.text); let X = x + nw; for (const [v, col] of r[1]) { const k = v / max * bw; box(g, X, Y + rh * .2, Math.max(0, k - 1), rh * .6, col); X += k; } label(g, r[2], X + 6, Y + rh / 2, r[3] || C.text); });
+}
+const S = {}; let need = true;
+function boot(cfg) { // cfg: stages, ctl, state, draw(g, w, h, 단계), read(단계), tick(ms, 단계), down/move/up(x, y), enter(단계)
+    Object.assign(S, cfg.state, { stage: 1 }); const cv = $('cv'), sync = [];
+    for (const c of cfg.ctl) {
+        let e;
+        if (c.t === 'range') { e = document.createElement('label'); e.className = 'sl'; e.innerHTML = `<span><span>${c.label}</span><b class="num"></b></span><input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}">`; const i = e.querySelector('input'), b = e.querySelector('b'); i.oninput = () => { S[c.k] = +i.value; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.value = S[c.k]; b.textContent = c.fmt ? c.fmt(S[c.k]) : S[c.k]; }); }
+        else if (c.t === 'toggle') { e = document.createElement('label'); e.className = 'tg'; e.innerHTML = `<span>${c.label}</span><input type="checkbox">`; const i = e.querySelector('input'); i.onchange = () => { S[c.k] = i.checked; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.checked = S[c.k]; }); }
+        else { e = document.createElement('div'); e.className = 'btns'; for (const o of c.opts) { const b = document.createElement('button'); b.textContent = o[1]; e.append(b); if (c.k) { b.onclick = () => { S[c.k] = o[0]; if (c.fn) c.fn(); refresh(); }; sync.push(() => b.setAttribute('aria-pressed', S[c.k] === o[0])); } else b.onclick = () => { o[0](); refresh(); }; } }
+        e.dataset.in = c.in; $('ctl').append(e);
+    }
+    function refresh() { need = true; sync.forEach(f => f()); }
+    const n = cfg.stages.length;
+    function stage(k) {
+        S.stage = k; const I = cfg.stages[k - 1];
+        $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f || ''; $('formula').hidden = !I.f; $('hint').textContent = I.hint; $('main-title').textContent = I.main;
+        $('legend').innerHTML = (I.leg || []).map(l => `<span><i style="border-color:${C[l[0]] || l[0]}"></i>${l[1]}</span>`).join('');
+        document.querySelectorAll('#ctl > [data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(k)); }); $('ctl-panel').hidden = ![...$('ctl').children].some(e => !e.hidden);
+        [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === k); b.tabIndex = i + 1 === k ? 0 : -1; }); if (cfg.enter) cfg.enter(k); refresh();
+    }
+    cfg.stages.forEach((I, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = `${i + 1}. ${I.tab}`; b.onclick = () => stage(i + 1); $('tabs').append(b); });
+    $('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const k = clamp(S.stage + d, 1, n); stage(k); $('tabs').children[k - 1].focus(); } });
+    const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let down = false;
+    cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); if (cfg.down) cfg.down(...at(e)); refresh(); });
+    cv.addEventListener('pointermove', e => { if (down && cfg.move) { cfg.move(...at(e)); refresh(); } });
+    for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { down = false; if (cfg.up) cfg.up(); need = true; });
+    window.addEventListener('resize', () => { need = true; });
+    window.__stage = stage; let last = performance.now();
+    function loop(now) { const dt = Math.min(60, now - last); last = now; if (cfg.tick) cfg.tick(dt, S.stage);
+        if (need) { need = false; const { g, w, h } = setup(cv); if (w > 0) { cfg.draw(g, w, h, S.stage); const r = cfg.read ? cfg.read(S.stage) : null; $('read-panel').hidden = !r; if (r) { $('read-title').textContent = r[0]; $('read').innerHTML = r[1].map(q => `<dt>${q[0]}</dt><dd class="num">${q[1]}</dd>`).join(''); } } }
+        requestAnimationFrame(loop); }
+    stage(1); requestAnimationFrame(loop);
+}
+const W = 64, Hh = 32, B = 4, BW = W / B, BH = Hh / B, FAR = 15, cell = new Uint8Array(W * Hh);
+const at = (x, y) => x >= 0 && y >= 0 && x < W && y < Hh && cell[y * W + x];
+function make() { cell.fill(0); for (let x = 0; x < W; x++) { const t = Math.round(20 + 3.2 * Math.sin(x * .13) + 1.4 * Math.sin(x * .41 + 1)); for (let y = t; y < Hh; y++) cell[y * W + x] = 1; } const disc = (cx, cy, r) => { for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) cell[y * W + x] = 1; }; disc(45, 11, 4.2); for (let y = 14; y < 24; y++) cell[y * W + 45] = 1; }
+make();
+let info = [], skip = [], edges = [];
+function bake() {
+    info = []; let slot = 2; for (let b = 0; b < BW * BH; b++) { let n = 0; for (let i = 0; i < B * B; i++) n += cell[((b / BW | 0) * B + (i / B | 0)) * W + b % BW * B + i % B]; info.push(n === 0 ? 0 : n === B * B ? 1 : slot++); }
+    skip = info.map((v, b) => [0, 1, 2, 3].map(o => { if (v) return 0; const bx = b % BW, by = b / BW | 0, sx = o & 1 ? -1 : 1, sy = o & 2 ? -1 : 1; let k = 1; for (; k < FAR; k++) { let ok = true; for (let i = 0; i <= k && ok; i++) for (const [x, y] of [[bx + sx * k, by + sy * i], [bx + sx * i, by + sy * k]]) if (x >= 0 && y >= 0 && x < BW && y < BH && info[y * BW + x]) ok = false; if (!ok) break; } return k; }));
+    edges = []; for (let x = 0; x < W; x++) { let n = 0; for (let y = 1; y < Hh; y++) if (cell[y * W + x] !== cell[(y - 1) * W + x]) n++; edges.push(n); }
+}
+bake();
+function cast(mode) { // 0: 한 칸씩, 1: 빈 묶음 통째로, 2: 빈 거리만큼
+    const a = S.ang * Math.PI / 180, dx = Math.cos(a) || 1e-9, dy = Math.sin(a) || 1e-9, o = (dx < 0 ? 1 : 0) | (dy < 0 ? 2 : 0), stops = []; let t = 0, x = Math.floor(S.ox), y = Math.floor(S.oy), reads = 0;
+    for (let i = 0; i < 300; i++) {
+        if (x < 0 || y < 0 || x >= W || y >= Hh) return { stops, reads, t, hit: false }; let x0 = x, y0 = y, x1 = x + 1, y1 = y + 1, big = 0; reads++;
+        if (mode) { const X = x / B | 0, Y = y / B | 0, b = Y * BW + X; if (!info[b]) { const k = mode === 2 ? skip[b][o] : 1, m = (k - 1) * B; big = k; x0 = X * B - (dx < 0 ? m : 0); x1 = X * B + B + (dx > 0 ? m : 0); y0 = Y * B - (dy < 0 ? m : 0); y1 = Y * B + B + (dy > 0 ? m : 0); } }
+        stops.push([S.ox + dx * t, S.oy + dy * t, big, x0, y0, x1, y1]); if (at(x, y)) return { stops, reads, t, hit: true, x, y };
+        const tx = ((dx > 0 ? x1 : x0) - S.ox) / dx, ty = ((dy > 0 ? y1 : y0) - S.oy) / dy; t = Math.min(tx, ty);
+        if (tx < ty) { x = dx > 0 ? x1 : x0 - 1; y = clamp(Math.floor(S.oy + dy * t), y0, y1 - 1); } else { y = dy > 0 ? y1 : y0 - 1; x = clamp(Math.floor(S.ox + dx * t), x0, x1 - 1); }
+    }
+    return { stops, reads, t, hit: false };
+}
+const MEM = { '0.05m': [['1비트 배열 + 빈 거리 (A)', 50], ['세로 줄 (B)', 14], ['세로 줄 + 빈 거리 (C)', 16], ['표면 묶음 (D)', 13]], '0.02m': [['1비트 배열 + 빈 거리 (A)', 384], ['세로 줄 (B)', 55], ['세로 줄 + 빈 거리 (C)', 88], ['표면 묶음 (D)', 76]] };
+let V = { k: 1, ox: 0, oy: 0 }, drag = false, R = null;
+function paintAt(x, y) { const cx = Math.floor((x - V.ox) / V.k), cy = Math.floor((y - V.oy) / V.k); if (S.brush === 'ray') { const a = Math.atan2((y - V.oy) / V.k - S.oy, (x - V.ox) / V.k - S.ox) * 180 / Math.PI; S.ang = Math.round(a); return; } for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j < 6 && cx + i >= 0 && cx + i < W && cy + j >= 0 && cy + j < Hh) cell[(cy + j) * W + cx + i] = S.brush === 'dig' ? 0 : 1; bake(); }
+boot({
+    state: { ang: 27, ox: 3.5, oy: 3.5, brush: 'ray', size: '0.05m' },
+    ctl: [
+        { k: 'ang', t: 'range', label: '레이 방향', in: '1 2 3', min: -30, max: 90, fmt: v => v + '°' },
+        { k: 'brush', t: 'btns', in: '1 2 3', opts: [['ray', '레이 돌리기'], ['dig', '파기'], ['put', '쌓기']] },
+        { k: 'brush', t: 'btns', in: '4 5', opts: [['dig', '파기'], ['put', '쌓기']] },
+        { k: 'size', t: 'btns', in: '5', opts: [['0.05m', '복셀 0.05m'], ['0.02m', '복셀 0.02m']] },
+        { t: 'btns', in: '1 2 3 4 5', opts: [[() => { make(); bake(); }, '지형 되돌리기']] }
+    ],
+    stages: [
+        { tab: '한 칸씩', title: '칸마다 1비트를 저장하고 차례로 읽기', main: '레이가 읽은 칸', hint: '격자를 끌어 레이 방향을 바꿔 보세요',
+            desc: '<p><b class="y">노란 선</b>이 레이이고, <b>노란 점</b>마다 그 칸의 1비트를 한 번 읽습니다. <b class="r">빨간 칸</b>에서 벽을 만났습니다.</p><p>하늘처럼 빈 곳에서도 칸마다 멈추므로, 벽까지 멀수록 읽는 횟수가 늘어납니다.</p>', f: '반복: 지금 칸을 읽음 → 비었으면 옆 칸으로', leg: [['ray', '레이와 읽은 자리'], ['bad', '만난 벽']] },
+        { tab: '묶음 건너뛰기', title: '통째로 빈 묶음은 한 번에 지나가기', main: '빈 묶음은 한 번만 읽음', hint: '하늘에 블록을 쌓아 보세요',
+            desc: '<p><b class="n">하늘색 네모</b>는 한 번에 건너뛴 빈 묶음입니다. 벽이 섞인 묶음에 들어가면 다시 칸마다 점이 찍힙니다.</p><p>하늘에 블록을 하나만 쌓아도 그 묶음은 빈 묶음이 아니게 되어 점이 늘어납니다.</p>', f: '묶음이 비었으면 묶음 끝까지 이동', leg: [['ray', '레이와 읽은 자리'], ['a', '건너뛴 묶음'], ['bad', '만난 벽']] },
+        { tab: '빈 거리', title: '몇 묶음까지 비었는지 미리 적어 두기', main: '숫자: 레이 방향으로 빈 묶음 수', hint: '숫자가 큰 곳에서 점 사이가 얼마나 벌어지는지 보세요',
+            desc: '<p>빈 묶음의 <b class="n">숫자 k</b>는 레이가 가는 쪽으로 k×k 묶음이 모두 비었다는 뜻입니다. 레이는 <b class="n">하늘색 네모</b>만큼 한 번에 나아갑니다.</p><p>숫자는 방향에 따라 다릅니다. 레이를 위쪽이나 아래쪽으로 돌리면 숫자가 바뀝니다.</p><p>실제로는 8방향의 값을 4비트씩, 32비트 하나에 담습니다. 15묶음까지 잽니다.</p>', f: '이동 = 빈 거리 k × 묶음 한 변\n32비트 = 4비트 × 8방향', leg: [['ray', '레이와 읽은 자리'], ['a', '건너뛴 범위'], ['bad', '만난 벽']] },
+        { tab: '표면만 저장', title: '하늘과 땅속은 번호 하나로 끝내기', main: '위: 묶음 표, 아래: 저장소', hint: '땅속을 파 보세요',
+            desc: '<p>묶음마다 번호가 하나입니다. <b class="o">0</b>은 모두 빔, <b class="m">1</b>은 꽉 참이고, 복셀을 저장하지 않습니다.</p><p><b class="l">2 이상</b>은 표면이 지나는 묶음입니다. 번호에서 2를 뺀 자리의 <b>아래 저장소</b>에 16칸(3D에서는 512칸, 64바이트)이 들어 있습니다.</p><p>땅속을 파면 꽉 찬 묶음이 표면 묶음으로 바뀌어 저장소를 한 자리 더 씁니다.</p>', f: '빈 묶음    : 빈 거리 8개 (아래 4비트 ≥ 1)\n그 밖의 묶음: 번호 << 4  (아래 4비트 = 0)', leg: [['b', '저장한 표면 묶음'], ['c', '꽉 찬 묶음'], ['soft', '빈 묶음']] },
+        { tab: '방식 비교', title: '세로 줄 방식과 메모리 비교', main: '위: 기둥마다 경계의 수, 아래: 실제 지형의 GPU 메모리', hint: '동굴을 파서 빨간 기둥을 만들어 보세요',
+            desc: '<p>세로 줄 방식은 기둥마다 빈 곳과 찬 곳이 바뀌는 <b>높이</b>만 적습니다. 64비트에 21비트 높이 3개가 들어갑니다.</p><p><b class="t">초록 기둥</b>은 경계가 3개 이하라 담을 수 있고, <b class="r">빨간 기둥</b>은 4개 이상이라 담지 못합니다. 동굴을 파면 빨간 기둥이 생깁니다.</p><p><b>표면 묶음</b>은 동굴이 있어도 묶음 수만 늘어날 뿐 그대로 동작합니다.</p>', f: '', leg: [['good', '경계 3개 이하'], ['bad', '경계 4개 이상'], ['b', '고른 방식 (D)']] }
+    ],
+    enter(k) { if (k >= 4 && S.brush === 'ray') S.brush = 'dig'; if (k < 4) S.brush = 'ray'; },
+    down(x, y) { paintAt(x, y); }, move(x, y) { paintAt(x, y); },
+    draw(g, w, h, k) {
+        const part = k >= 4 ? .62 : 1, s = Math.min((w - 8) / W, (h * part - 8) / Hh), ox = (w - W * s) / 2, oy = k >= 4 ? 4 : (h - Hh * s) / 2; V = { k: s, ox, oy }; const X = x => ox + x * s, Y = y => oy + y * s;
+        for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { const c = cell[y * W + x]; box(g, X(x), Y(y), s - .6, s - .6, c ? (k === 5 ? (edges[x] > 3 ? '#b84a4a' : '#2f8f5b') : '#64748b') : '#0b1324'); }
+        if (k >= 2 && k < 5) for (let b = 0; b < BW * BH; b++) box(g, X(b % BW * B), Y((b / BW | 0) * B), B * s, B * s, null, '#1e3a5f', 1);
+        if (k <= 3) {
+            R = cast(k - 1); const o = (Math.cos(S.ang * Math.PI / 180) < 0 ? 1 : 0) | (Math.sin(S.ang * Math.PI / 180) < 0 ? 2 : 0);
+            g.save(); g.beginPath(); g.rect(ox, oy, W * s, Hh * s); g.clip(); for (const q of R.stops) if (q[2]) box(g, X(q[3]), Y(q[4]), (q[5] - q[3]) * s, (q[6] - q[4]) * s, 'rgba(34,211,238,.09)', 'rgba(34,211,238,.75)', 1.4); g.restore();
+            if (k === 3) for (let b = 0; b < BW * BH; b++) if (!info[b]) label(g, String(skip[b][o]), X(b % BW * B + 2), Y((b / BW | 0) * B + 2), C.a, 'center', 12);
+            const a = S.ang * Math.PI / 180; line(g, X(S.ox), Y(S.oy), X(S.ox + Math.cos(a) * R.t), Y(S.oy + Math.sin(a) * R.t), C.ray, 2); for (const q of R.stops) dot(g, X(q[0]), Y(q[1]), 2.8, C.ray); if (R.hit) box(g, X(R.x), Y(R.y), s, s, C.bad); dot(g, X(S.ox), Y(S.oy), 5, C.ray, '#020617');
+        }
+        if (k === 4) {
+            for (let b = 0; b < BW * BH; b++) { const v = info[b], x = X(b % BW * B), y = Y((b / BW | 0) * B); if (v > 1) box(g, x + 1, y + 1, B * s - 2, B * s - 2, 'rgba(251,146,60,.14)', C.b, 1.6); if (v === 1) box(g, x + 1, y + 1, B * s - 2, B * s - 2, 'rgba(167,139,250,.25)'); label(g, String(v), x + 2 * s, y + 2 * s, v > 1 ? C.b : v ? C.c : C.soft, 'center', 12); }
+            const list = info.map((v, b) => [v, b]).filter(q => q[0] > 1), y0 = oy + Hh * s + 26, per = 24, q = Math.min((w - 20) / per, (h - y0 - 8) / 3), z = (q - 8) / B; label(g, '저장소 (표면 묶음만)', 10, y0 - 12, C.soft);
+            for (let i = 0; i < 72; i++) { const x = 10 + i % per * q, y = y0 + (i / per | 0) * q; box(g, x, y, q - 4, q - 4, null, '#1e293b', 1); if (list[i]) { const b = list[i][1]; for (let n = 0; n < B * B; n++) if (cell[((b / BW | 0) * B + (n / B | 0)) * W + b % BW * B + n % B]) box(g, x + 2 + n % B * z, y + 2 + (n / B | 0) * z, z - .4, z - .4, '#94a3b8'); box(g, x, y, q - 4, q - 4, null, C.b, 1.4); } }
+        }
+        if (k === 5) { const r = MEM[S.size], y0 = oy + Hh * s + 10, rh = Math.min(30, (h - y0 - 6) / 4), m = Math.max(...r.map(q => q[1])); bars(g, 12, y0, w - 24, r.map((q, i) => [q[0], [[q[1], i === 3 ? C.b : C.gray]], q[1] + 'MB']), m, rh); }
+    },
+    read(k) {
+        if (k <= 3) return ['이 레이', [['읽은 횟수', R.reads], ['한 칸씩 갔다면', cast(0).reads], ['결과', R.hit ? '벽을 만남' : '상자 밖으로 나감']]];
+        const n = [0, 0, 0]; info.forEach(v => n[Math.min(v, 2)]++); if (k === 4) return ['묶음 128개', [['빔', n[0]], ['꽉 참', n[1]], ['저장한 표면 묶음', n[2]], ['저장한 칸', `${n[2] * B * B} / ${W * Hh}`]]];
+        return ['기둥 64개', [['세로 줄에 담기는 기둥', edges.filter(e => e <= 3).length], ['담지 못하는 기둥', edges.filter(e => e > 3).length]]];
+    }
+});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>복셀마다 한 번만 계산하는 빛</title>
+<style>
+:root {
+    --bg: #070b14; --panel: #0f172a; --panel-2: #0b1222; --line: #1e293b; --line-2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --orig: #94a3b8; --new: #22d3ee; --truth: #4ade80; --ray: #facc15; --move: #a78bfa; --bad: #f87171; --sword: #f472b6; --light: #fb923c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+a { color: var(--accent); }
+code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; font-variant-numeric: tabular-nums; }
+header { border-bottom: 1px solid var(--line); background: #020617; }
+.head { max-width: 1320px; margin: 0 auto; padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+.head p { margin: 4px 0 12px; color: var(--muted); font-size: .85rem; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { flex: none; padding: 9px 13px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); border-radius: 6px 6px 0 0; }
+button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: .8rem; }
+.cap b { font-weight: 600; } .cap span { color: var(--muted); }
+/* 고정 비율 래퍼 + 절대 배치 캔버스: 크기 피드백 루프 방지 */
+.wrap { position: relative; width: 100%; height: 0; overflow: hidden; border-radius: 6px; background: #020617; }
+.wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+.legend i.dash { border-top-style: dashed; }
+h2 { margin: 0 0 8px; font-size: 1.02rem; line-height: 1.45; }
+h3 { margin: 0 0 8px; font-size: .85rem; }
+#desc p { margin: 0 0 9px; font-size: .88rem; } #desc p:last-child { margin: 0; }
+#desc b.o { color: var(--orig); } #desc b.n { color: var(--new); } #desc b.t { color: var(--truth); } #desc b.y { color: var(--ray); }
+#desc b.m { color: var(--move); } #desc b.r { color: var(--bad); } #desc b.s { color: var(--sword); } #desc b.l { color: var(--light); }
+pre { margin: 10px 0 0; padding: 10px; background: #020617; border: 1px solid var(--line); border-radius: 6px; color: #bae6fd; font: 12px/1.6 ui-monospace, Menlo, Consolas, "Noto Sans KR", "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctl { display: grid; gap: 12px; }
+.ctl label.sl { display: grid; gap: 4px; font-size: .82rem; }
+.ctl label.sl > span { display: flex; justify-content: space-between; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+label.tg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); font-size: .84rem; cursor: pointer; }
+label.tg input { width: 18px; height: 18px; accent-color: #0891b2; flex: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns button { padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: #1e293b; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.btns button:hover { border-color: var(--accent); } .btns button[aria-pressed=true] { background: #0369a1; border-color: var(--accent); }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; font-size: .82rem; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } dt { color: var(--muted); } dd { text-align: right; }
+dt:last-of-type, dd:last-of-type { border-bottom: 0; }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; white-space: nowrap; } details td.num { text-align: left; }
+details { max-width: 1288px; margin: 0 auto 16px; } .foot { max-width: 1320px; margin: 0 auto; padding: 0 16px 32px; }
+summary { cursor: pointer; font-weight: 600; font-size: .9rem; } details .tbl { margin-top: 10px; } details p { font-size: .84rem; color: var(--muted); margin: 10px 0 0; }
+.foot .src { color: var(--muted); font-size: .8rem; margin: 0; }
+[hidden] { display: none !important; }
+#wrap-main { padding-bottom: 54%; }
+.shot { margin: 10px 0 0; } .shot img { display: block; width: 100%; border-radius: 6px; } .shot figcaption { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+@media (max-width: 620px) { #wrap-main { padding-bottom: 96%; } }
+</style>
+</head>
+<body>
+<header>
+    <div class="head">
+        <h1>복셀 빛 저장: 픽셀이 아니라 복셀마다 한 번만 계산하기</h1>
+        <p>복셀 한 칸은 어디를 봐도 한 가지 색입니다. 그래서 그림자와 간접광을 복셀마다 한 번만 구해 표에 저장합니다.</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+</header>
+<main>
+    <div class="stack">
+        <section class="panel">
+            <div class="cap"><b id="main-title"></b><span id="hint"></span></div>
+            <div class="wrap" id="wrap-main"><canvas id="cv" aria-label="화면의 픽셀과 저장한 빛의 표"></canvas></div>
+            <div class="legend" id="legend"></div>
+        </section>
+    </div>
+    <aside class="stack">
+        <section class="panel"><h2 id="title"></h2><div id="desc"></div><pre id="formula"></pre></section>
+        <section class="panel" id="ctl-panel"><h3>조작</h3><div class="ctl" id="ctl"></div></section>
+        <section class="panel" id="read-panel"><h3 id="read-title"></h3><dl id="read"></dl></section>
+    </aside>
+</main>
+<div class="foot">
+    <p class="src"><a href="./agents/voxel_light_cache.md">3D 구현 명세서</a></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const C = { a: '#22d3ee', b: '#fb923c', c: '#a78bfa', good: '#4ade80', bad: '#f87171', ray: '#facc15', pink: '#f472b6', sky: '#60a5fa', gray: '#64748b', soft: '#94a3b8', text: '#e2e8f0', soil: '#3f4a5f', dark: '#05080f' };
+const LV = ['#22d3ee', '#4ade80', '#facc15', '#fb923c', '#f472b6'];
+const FONT = '"Noto Sans KR","Malgun Gothic",system-ui,sans-serif';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mod = (a, n) => ((a % n) + n) % n;
+function hash(x, y, s) { let h = Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841) ^ Math.imul(s | 0, 0xcb1ab31f); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return (h >>> 8) / 16777216; }
+function setup(cv) { const r = cv.parentElement, w = r.clientWidth, h = r.clientHeight, q = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * q), H = Math.round(h * q); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; }
+function label(g, s, x, y, col, al, size) { g.font = `600 ${size || 12}px ${FONT}`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#020617'; g.strokeText(s, x, y); g.fillStyle = col || C.text; g.fillText(s, x, y); }
+function line(g, x0, y0, x1, y1, col, lw, dash) { g.strokeStyle = col; g.lineWidth = lw || 1.5; g.setLineDash(dash || []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]); }
+function dot(g, x, y, r, col, ring) { g.beginPath(); g.arc(x, y, r, 0, 7); if (col) { g.fillStyle = col; g.fill(); } if (ring) { g.strokeStyle = ring; g.lineWidth = 2; g.stroke(); } }
+function box(g, x, y, w, h, fill, stroke, lw) { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1.5; g.strokeRect(x, y, w, h); } }
+// 가로 막대 여러 줄. rows: [이름, [[값, 색], ...], 뒤에 쓸 글]
+function bars(g, x, y, w, rows, max, rh) {
+    g.font = `600 12px ${FONT}`; const nw = Math.min(w * (w < 420 ? .5 : .36), Math.max(...rows.map(r => g.measureText(r[0]).width)) + 12), bw = w - nw - 66;
+    rows.forEach((r, i) => { const Y = y + i * rh; label(g, r[0], x, Y + rh / 2, r[3] || C.text); let X = x + nw; for (const [v, col] of r[1]) { const k = v / max * bw; box(g, X, Y + rh * .2, Math.max(0, k - 1), rh * .6, col); X += k; } label(g, r[2], X + 6, Y + rh / 2, r[3] || C.text); });
+}
+const S = {}; let need = true;
+function boot(cfg) { // cfg: stages, ctl, state, draw(g, w, h, 단계), read(단계), tick(ms, 단계), down/move/up(x, y), enter(단계)
+    Object.assign(S, cfg.state, { stage: 1 }); const cv = $('cv'), sync = [];
+    for (const c of cfg.ctl) {
+        let e;
+        if (c.t === 'range') { e = document.createElement('label'); e.className = 'sl'; e.innerHTML = `<span><span>${c.label}</span><b class="num"></b></span><input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}">`; const i = e.querySelector('input'), b = e.querySelector('b'); i.oninput = () => { S[c.k] = +i.value; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.value = S[c.k]; b.textContent = c.fmt ? c.fmt(S[c.k]) : S[c.k]; }); }
+        else if (c.t === 'toggle') { e = document.createElement('label'); e.className = 'tg'; e.innerHTML = `<span>${c.label}</span><input type="checkbox">`; const i = e.querySelector('input'); i.onchange = () => { S[c.k] = i.checked; if (c.fn) c.fn(); refresh(); }; sync.push(() => { i.checked = S[c.k]; }); }
+        else { e = document.createElement('div'); e.className = 'btns'; for (const o of c.opts) { const b = document.createElement('button'); b.textContent = o[1]; e.append(b); if (c.k) { b.onclick = () => { S[c.k] = o[0]; if (c.fn) c.fn(); refresh(); }; sync.push(() => b.setAttribute('aria-pressed', S[c.k] === o[0])); } else b.onclick = () => { o[0](); refresh(); }; } }
+        e.dataset.in = c.in; $('ctl').append(e);
+    }
+    function refresh() { need = true; sync.forEach(f => f()); }
+    const n = cfg.stages.length;
+    function stage(k) {
+        S.stage = k; const I = cfg.stages[k - 1];
+        $('title').textContent = I.title; $('desc').innerHTML = I.desc; $('formula').textContent = I.f || ''; $('formula').hidden = !I.f; $('hint').textContent = I.hint; $('main-title').textContent = I.main;
+        $('legend').innerHTML = (I.leg || []).map(l => `<span><i style="border-color:${C[l[0]] || l[0]}"></i>${l[1]}</span>`).join('');
+        document.querySelectorAll('#ctl > [data-in]').forEach(e => { e.hidden = !e.dataset.in.split(' ').includes(String(k)); }); $('ctl-panel').hidden = ![...$('ctl').children].some(e => !e.hidden);
+        [...$('tabs').children].forEach((b, i) => { b.setAttribute('aria-selected', i + 1 === k); b.tabIndex = i + 1 === k ? 0 : -1; }); if (cfg.enter) cfg.enter(k); refresh();
+    }
+    cfg.stages.forEach((I, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = `${i + 1}. ${I.tab}`; b.onclick = () => stage(i + 1); $('tabs').append(b); });
+    $('tabs').addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const k = clamp(S.stage + d, 1, n); stage(k); $('tabs').children[k - 1].focus(); } });
+    const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let down = false;
+    cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); if (cfg.down) cfg.down(...at(e)); refresh(); });
+    cv.addEventListener('pointermove', e => { if (down && cfg.move) { cfg.move(...at(e)); refresh(); } });
+    for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { down = false; if (cfg.up) cfg.up(); need = true; });
+    window.addEventListener('resize', () => { need = true; });
+    window.__stage = stage; let last = performance.now();
+    function loop(now) { const dt = Math.min(60, now - last); last = now; if (cfg.tick) cfg.tick(dt, S.stage);
+        if (need) { need = false; const { g, w, h } = setup(cv); if (w > 0) { cfg.draw(g, w, h, S.stage); const r = cfg.read ? cfg.read(S.stage) : null; $('read-panel').hidden = !r; if (r) { $('read-title').textContent = r[0]; $('read').innerHTML = r[1].map(q => `<dt>${q[0]}</dt><dd class="num">${q[1]}</dd>`).join(''); } } }
+        requestAnimationFrame(loop); }
+    stage(1); requestAnimationFrame(loop);
+}
+const VX = 16, VY = 8, SETS = 48, WAYS = 4; // 화면에 보이는 복셀 16 x 8칸, 표는 4자리 묶음 48개
+const hue = (x, y) => { const sun = Math.sin(x * .7 + y * .5) + Math.sin(x * .33 - y * .9) > -.25, l = (sun ? 52 : 22) + 10 * hash(x, y, 4); return `hsl(${sun ? 88 : 150} 42% ${l}%)`; };
+let slots = Array(SETS * WAYS).fill(null), old = '';
+function layout() { // 보이는 복셀을 표에서 찾고, 없으면 지금 안 보이는 자리에 넣고 계산한다
+    const key = S.pan + ',' + S.near; if (key === old) return L; if (!old.endsWith(',' + S.near)) slots.fill(null); old = key;
+    const out = new Map(), fresh = new Set(), see = new Set(), todo = []; let miss = 0; for (let y = 0; y < VY; y++) for (let x = 0; x < VX; x++) see.add((x + S.pan) + ',' + y);
+    const sets = (X, y) => [0, 1, 2].map(c => Math.floor(hash(S.near && !c ? X >> 1 : X, S.near && !c ? y >> 1 : y, 11 + c) * SETS) * WAYS);
+    for (let y = 0; y < VY; y++) for (let x = 0; x < VX; x++) { const X = x + S.pan, k = X + ',' + y; let at = -1; for (const s of sets(X, y)) for (let i = 0; i < WAYS; i++) if (slots[s + i] === k) at = s + i; if (at < 0) todo.push([x, y, X, k]); else out.set(x + ',' + y, at); }
+    for (const [x, y, X, k] of todo) { let at = -1; for (const s of sets(X, y)) for (let i = 0; i < WAYS && at < 0; i++) if (!slots[s + i] || !see.has(slots[s + i])) at = s + i; if (at < 0) miss++; else { slots[at] = k; fresh.add(x + ',' + y); } out.set(x + ',' + y, at); }
+    return { out, miss, fresh };
+}
+let L = null, V = {}, rd = {};
+// 번들거림: 옆에서 본 언덕
+const GW = 72, GH = 30, hill = x => 14 + 6 * Math.sin(x * .1 + .6) + 2.2 * Math.sin(x * .27 + 1) - (x > 40 && x < 56 ? Math.sqrt(Math.max(0, 64 - (x - 48) ** 2)) * .9 : 0);
+const solid = (x, y) => y >= GH || (x >= -4 && x < GW + 4 && y + .5 > hill(x));
+function normal(x, y, faces) { let a = 0, b = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { if (!i && !j) continue; if (faces && i && j) continue; const l = Math.hypot(i, j); let v = solid(x + i, y + j) ? 0 : 1; if (!faces && !solid(x + 3 * i, y + 3 * j)) v++; a += v * i / l; b += v * j / l; } const l = Math.hypot(a, b) || 1; if (faces) return Math.abs(a) > Math.abs(b) ? [Math.sign(a), 0] : [0, b <= 0 ? -1 : 1]; return [a / l, b / l]; }
+function ggx(n, v, l, r) { const nl = n[0] * l[0] + n[1] * l[1]; if (nl <= 0) return 0; let hx = v[0] + l[0], hy = v[1] + l[1]; const q = Math.hypot(hx, hy) || 1; hx /= q; hy /= q; const nh = Math.max(0, n[0] * hx + n[1] * hy), lh = Math.max(0, l[0] * hx + l[1] * hy), a = r * r, a2 = a * a, d = nh * nh * (a2 - 1) + 1; return (.04 + .96 * (1 - lh) ** 5) * nl * a2 / (d * d); }
+boot({
+    state: { res: 2, near: true, pan: 0, sun: 40, rough: .45, ex: 8, ey: 4, smooth: true, pick: [4, 2] },
+    ctl: [
+        { k: 'res', t: 'btns', in: '1 2', opts: [[1, '1080p'], [2, '4K']] },
+        { k: 'pan', t: 'range', label: '카메라 옆으로', in: '2', min: 0, max: 40 },
+        { k: 'near', t: 'toggle', label: '이웃한 복셀을 나란히 저장', in: '3' },
+        { k: 'sun', t: 'range', label: '태양 높이', in: '4', min: 10, max: 80, step: 2, fmt: v => v + '°' },
+        { k: 'rough', t: 'range', label: '거칠기', in: '4', min: .2, max: 1, step: .05, fmt: v => v.toFixed(2) },
+        { k: 'smooth', t: 'toggle', label: '둘레의 공기로 방향 구하기', in: '4' }
+    ],
+    stages: [
+        { tab: '픽셀마다 계산', title: '같은 답을 여러 번 구하는 상태', main: '화면의 일부: 큰 네모가 복셀, 작은 네모가 픽셀', hint: '4K로 바꿔 보세요',
+            desc: '<p>큰 네모는 화면에 보이는 <b>복셀</b>이고, 그 안의 <b class="r">빨간 점</b>마다 픽셀이 그림자 레이와 간접광 조회를 한 번씩 합니다.</p><p>복셀 한 칸은 한 가지 색이므로 점이 여러 개여도 <b>답은 모두 같습니다</b>. 4K로 바꾸면 점이 4배가 됩니다.</p>', f: '계산 횟수 = 픽셀 수', leg: [['bad', '빛을 계산한 픽셀']] },
+        { tab: '표에 저장', title: '복셀마다 한 번 구해서 읽기만 하기', main: '왼쪽: 화면, 오른쪽: 빛을 저장한 해시 표', hint: '카메라를 옆으로 옮겨 보세요',
+            desc: '<p><b class="l">주황 점</b>은 이번 프레임에 빛을 계산한 복셀입니다. 픽셀은 <b>오른쪽 표</b>에서 색을 읽기만 합니다.</p><p>4K로 바꿔도 주황 점의 수는 그대로입니다. 카메라를 옮기면 <b>새로 보이는 세로줄</b>에만 점이 찍힙니다.</p><p>표에 자리가 없던 복셀은 픽셀이 직접 계산합니다. <b>화면은 늘 같고</b> 그만큼 느려질 뿐입니다.</p>', f: '계산 횟수 = 새로 보인 복셀 수\n픽셀 = 표[해시(복셀 좌표, 겹)]', leg: [['b', '이번에 계산한 복셀'], ['bad', '자리가 없어 픽셀이 직접 계산']] },
+        { tab: '나란히 저장', title: '이웃한 픽셀이 같은 캐시 줄을 읽게 하기', main: '고른 4×4 복셀이 읽는 표의 묶음', hint: '화면의 다른 곳을 눌러 보고 스위치를 꺼 보세요',
+            desc: '<p><b class="y">노란 테두리</b>의 복셀 16칸을 그릴 때, 오른쪽 표에서 <b class="y">노란 묶음</b>을 읽습니다. GPU는 묶음 하나를 한꺼번에 캐시로 가져옵니다.</p><p>스위치를 <b>끄면</b> 이웃한 복셀이 표의 아무 곳에나 흩어져 묶음을 많이 읽습니다.</p><p><b>켜면</b> 이웃한 2×2칸이 같은 묶음에 들어가 읽는 묶음이 줄어듭니다. 실제로는 2×2×2칸을 128바이트 묶음에 둡니다.</p>', f: '묶음 = 해시(복셀 좌표 >> 1)\n자리 = 복셀 좌표의 마지막 비트', leg: [['ray', '함께 읽는 복셀과 묶음']] },
+        { tab: '번들거림', title: '보는 방향에 따라 달라지는 빛', main: '언덕의 단면: 밝은 칸일수록 더 번들거림', hint: '눈의 위치를 끌어 보세요',
+            desc: '<p><b class="l">주황 점</b>은 태양 쪽, <b class="n">하늘색 점</b>은 눈입니다. 눈을 옮기면 <b>밝은 칸</b>도 따라 움직이므로 이 빛은 저장할 수 없습니다.</p><p>대신 바뀌지 않는 재료인 햇빛 여부, 복셀의 방향(<b class="m">보라 선</b>), 재질만 저장하고 픽셀은 짧은 식만 계산합니다.</p><p>스위치를 끄면 방향이 면의 방향뿐이라 평평한 곳만 번들거립니다. 켜면 둘레의 공기를 평균해 둥근 바위의 모양을 따릅니다.</p>', f: '저장값 = 1 + 방향(19×19) + 361 × 재질\n픽셀   = GGX(방향, 눈, 태양, 거칠기)', leg: [['b', '태양'], ['a', '눈'], ['c', '복셀의 방향']] }
+    ],
+    enter() { old = ''; slots.fill(null); },
+    down(x, y) { this.move(x, y); },
+    move(x, y) { if (S.stage === 3) { const i = Math.floor((x - V.ox) / V.c), j = Math.floor((y - V.oy) / V.c); S.pick = [clamp(i - 1, 0, VX - 4), clamp(j - 1, 0, VY - 4)]; } if (S.stage === 4) { S.ex = clamp((x - V.ox) / V.c, 1, GW - 1); S.ey = clamp((y - V.oy) / V.c, 1, hill(S.ex) - 2); } },
+    draw(g, w, h, k) {
+        if (k === 4) {
+            const c = Math.min(w / GW, h / GH), ox = (w - GW * c) / 2, oy = (h - GH * c) / 2; V = { c, ox, oy }; const a = S.sun * Math.PI / 180, l = [Math.cos(a), -Math.sin(a)]; let top = 0;
+            for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { if (!solid(x, y)) continue; const edge = [[1, 0], [-1, 0], [0, -1]].some(([i, j]) => !solid(x + i, y + j) && x + i >= 0 && x + i < GW); let v = 0; if (edge) { const n = normal(x, y, !S.smooth), dx = S.ex - x - .5, dy = S.ey - y - .5, q = Math.hypot(dx, dy); let lit = true; for (let t = 1.2; t < 60; t += .7) if (solid(Math.floor(x + .5 + l[0] * t), Math.floor(y + .5 + l[1] * t))) { lit = y + l[1] * t < 0; break; } v = lit ? ggx(n, [dx / q, dy / q], l, S.rough) : 0; const u = clamp(v * 1.4, 0, 1); if (u > .15) top++; box(g, ox + x * c, oy + y * c, c - .5, c - .5, `rgb(${70 + 185 * u},${84 + 165 * u},${78 + 140 * u})`); if (x % 3 === 0) line(g, ox + (x + .5) * c, oy + (y + .5) * c, ox + (x + .5 + n[0] * 2.2) * c, oy + (y + .5 + n[1] * 2.2) * c, C.c, 1.5); } else box(g, ox + x * c, oy + y * c, c - .5, c - .5, '#232d3f'); }
+            dot(g, ox + S.ex * c, oy + S.ey * c, 7, C.a, '#020617'); const sx = ox + GW * c * .5 + l[0] * GH * c * .9, sy = oy + GH * c * .95 + l[1] * GH * c * .9; dot(g, clamp(sx, 12, w - 12), clamp(sy, 12, h), 9, C.b, '#020617'); rd = { top }; return;
+        }
+        L = layout(); const side = w > 560 && k > 1, pw = side ? w * .64 : w, ph = k > 1 && !side ? h * .55 : h, c = Math.min((pw - 16) / VX, (ph - 16) / VY), ox = (pw - VX * c) / 2, oy = (ph - VY * c) / 2; V = { c, ox, oy }; const n = S.res === 1 ? 3 : 6;
+        for (let y = 0; y < VY; y++) for (let x = 0; x < VX; x++) { box(g, ox + x * c, oy + y * c, c - 1, c - 1, hue(x + S.pan, y)); if (k === 1) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) dot(g, ox + (x + (i + .5) / n) * c, oy + (y + (j + .5) / n) * c, Math.max(1, c * .05), C.bad); if (k === 2) { if (L.out.get(x + ',' + y) < 0) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) dot(g, ox + (x + (i + .5) / n) * c, oy + (y + (j + .5) / n) * c, Math.max(1, c * .05), C.bad); else if (L.fresh.has(x + ',' + y)) dot(g, ox + (x + .5) * c, oy + (y + .5) * c, c * .13, C.b, '#020617'); } }
+        if (k === 1) { rd = { n: VX * VY * n * n }; return; }
+        const tx = side ? pw + 10 : 16, ty = side ? 26 : ph + 22, cols = side ? 6 : 12, rows = SETS / cols, q = Math.min((w - tx - 8) / cols, (h - ty - 6) / rows), lines = new Set(), owner = new Map(); L.out.forEach((v, key) => { if (v >= 0) owner.set(v, key.split(',').map(Number)); });
+        if (k === 3) { box(g, ox + S.pick[0] * c, oy + S.pick[1] * c, 4 * c, 4 * c, null, C.ray, 3); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const v = L.out.get((S.pick[0] + i) + ',' + (S.pick[1] + j)); if (v >= 0) lines.add(v >> 2); } }
+        label(g, `표: 묶음 ${SETS}개, 묶음마다 ${WAYS}자리`, tx, ty - 13, C.soft);
+        for (let s = 0; s < SETS; s++) { const x = tx + s % cols * q, y = ty + (s / cols | 0) * q, z = (q - 8) / 2; for (let i = 0; i < 4; i++) { const o = owner.get(s * 4 + i); box(g, x + 2 + (i & 1) * z, y + 2 + (i >> 1) * z, z - 1, z - 1, o ? hue(o[0] + S.pan, o[1]) : slots[s * 4 + i] ? '#1e2a3f' : '#111a2c'); } box(g, x, y, q - 5, q - 5, null, lines.has(s) ? C.ray : '#1e293b', lines.has(s) ? 3 : 1); }
+        rd = { lines: lines.size, px: VX * VY * n * n, miss: L.miss, fresh: L.fresh.size };
+    },
+    read(k) {
+        if (k === 1) return ['화면의 이 부분', [['복셀', VX * VY], ['빛 계산', rd.n]]];
+        if (k === 2) return ['화면의 이 부분', [['픽셀', rd.px], ['이번에 계산한 복셀', rd.fresh], ['표에 자리가 없던 복셀', rd.miss]]];
+        if (k === 3) return ['고른 복셀 16칸', [['읽은 묶음', rd.lines], ['가장 적을 때', 4]]];
+        return ['이 시점', [['번들거리는 복셀', rd.top]]];
+    }
+});
+})();
+</script>
+</body>
+</html>
